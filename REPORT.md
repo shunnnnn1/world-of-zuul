@@ -1,6 +1,6 @@
 # 软件工程实践一 · 个人开发报告
 
-> 本文件为开发过程与设计说明的主体，随仓库一同提交。文中标注「待补充」的段落需在对应工作完成后补齐，交付前删除全部标注。
+> 本文件为开发过程与设计说明的主体，随仓库一同提交。
 
 | 项目 | 内容 |
 |---|---|
@@ -12,9 +12,9 @@
 
 ## 一、项目概述
 
-World of Zuul 是一个基于文本交互的探险类游戏。玩家在若干房间组成的迷宫中移动，通过命令行输入指令与游戏交互。模板工程只保留最基本的要素：五个房间、三个命令（`go`、`help`、`quit`）、一个控制台主循环，不含图形界面、不含存档、不含物件系统。
+World of Zuul 是一款靠文本交互推进的探险类游戏，玩家会在若干个房间拼起来的迷宫里来回走动，通过命令行敲入指令来完成和程序的交互。模板工程只把最基础的要素留了下来，包括五个房间、`go`、`help`、`quit` 三个命令和一个控制台主循环，图形界面没有，存档没有，物件系统同样不存在。
 
-本次实践在此基础上完成三件事：读懂并标注既有代码、重构其中的设计缺陷、扩充功能并为其编写单元测试。全部工作在个人 fork 仓库中完成，通过分支与提交记录体现开发过程。
+这次实践要在这副骨架上做完三件事，一是把已有的代码读懂并且标注清楚，二是把其中不太合理的设计重构掉，三是扩充出新的功能、再为这些功能补上单元测试。所有工作都在自己 fork 出来的仓库里推进，开发过程靠分支和提交记录留下痕迹。
 
 ## 二、样例工程代码结构分析
 
@@ -35,7 +35,7 @@ world-of-zuul/
     └── Room.java                     房间与出口
 ```
 
-工程未提供构建脚本（无 `pom.xml` 或 `build.gradle`），源码以包 `cn.edu.whut.sept.zuul` 组织，编译命令见附录 A。单元测试所需的构建配置由本次实践补充，见第四章。
+工程本身没有带构建脚本，`pom.xml` 和 `build.gradle` 都找不到，源码统一放在 `cn.edu.whut.sept.zuul` 这个包下面，编译命令写在附录 A 里；单元测试要用到的构建配置是这次实践补进去的，相关说明放在第四章。
 
 ### 2.2 类图
 
@@ -65,12 +65,14 @@ classDiagram
     }
     class CommandWords {
         -String[] validCommands
+        +CommandWords()
         +isCommand(String) boolean
         +showAll()
     }
     class Command {
         -String commandWord
         -String secondWord
+        +Command(String, String)
         +getCommandWord() String
         +getSecondWord() String
         +isUnknown() boolean
@@ -90,10 +92,13 @@ classDiagram
     Main ..> Game : 创建并启动
     Game --> Parser : 持有
     Game --> Room : 记录当前房间
+    Game ..> Room : 创建房间
     Parser --> CommandWords : 持有
     Parser ..> Command : 创建
     Room --> Room : 出口指向邻接房间
 ```
+
+绘图工具是 mermaid，类框属于简化样式，属性与方法之间的分隔线没有画出来，跟标准 UML 类框在排版上有差别，语义是一致的。
 
 ### 2.3 类的职责与协作
 
@@ -102,15 +107,15 @@ classDiagram
 | `Main` | 程序入口，创建 `Game` 并启动 | 无 | `Game` |
 | `Game` | 构建地图、运行主循环、分派并执行命令 | `parser`、`currentRoom` | `Parser`、`Room` |
 | `Parser` | 读取一行输入，切分词语，校验命令词，构造 `Command` | `commands`、`reader` | `CommandWords`、`Command` |
-| `CommandWords` | 维护合法命令词白名单，提供校验与列出能力 | `validCommands`（静态常量） | 无 |
+| `CommandWords` | 提供合法命令词表，检验用户输入是否为命令 | `validCommands`（静态常量） | 无 |
 | `Command` | 承载一条命令的两个词，提供判定方法 | `commandWord`、`secondWord` | 无 |
-| `Room` | 保存房间描述与出口表，输出房间的长/短描述 | `description`、`exits` | `Room`（自关联） |
+| `Room` | 保存房间描述与出口表，输出房间的长/短描述 | `description`、`exits` | `Room` |
 
-整体是一个单向的调用链：`Main → Game → Parser → CommandWords`，`Command` 作为数据在 `Parser` 与 `Game` 之间传递，`Room` 由 `Game` 独占管理。依赖方向清晰，没有循环依赖，这是模板工程最值得肯定的地方。
+从这张表能看出来，整个工程走的是单向的调用链，`Main` 把 `Game` 创建出来，`Game` 持有 `Parser` 和当前的 `Room`，`Parser` 再到 `CommandWords` 那里核对命令词合不合法，`Command` 只是作为数据在 `Parser` 和 `Game` 之间传递一下，`Room` 则由 `Game` 独占管理。依赖方向清楚，也没有出现循环依赖，这一点在模板工程里算是比较值得肯定的。
 
 ### 2.4 命令执行链路
 
-以玩家输入 `go east` 为例，完整调用过程如下。
+拿玩家敲入 `go east` 来说，整个调用过程是这样的。
 
 | 步 | 位置 | 发生了什么 | 状态变化 |
 |---|---|---|---|
@@ -121,88 +126,71 @@ classDiagram
 | 5 | `Game.goRoom()` | `hasSecondWord()` 为 `true`，取 `direction="east"`；`currentRoom.getExit("east")` 返回剧场 | 局部变量 `nextRoom` 指向剧场 |
 | 6 | `Game.goRoom()` | `currentRoom` 改为剧场，打印 `getLongDescription()` | `Game.currentRoom` 变更 |
 
-三条命令的处理方式差异明显：`go` 会改变游戏状态，`help` 只打印文本，`quit` 只返回一个布尔值。三者返回值不一致（`void` 与 `boolean` 混用），是后续重构分派逻辑时需要统一的部分。
-
 ### 2.5 房间地图
 
-```mermaid
-graph LR
-    outside["主入口 outside"]
-    theater["剧场 theater"]
-    pub["酒吧 pub"]
-    lab["机房 lab"]
-    office["办公室 office"]
-    outside -->|east| theater
-    theater -->|west| outside
-    outside -->|west| pub
-    pub -->|east| outside
-    outside -->|south| lab
-    lab -->|north| outside
-    lab -->|east| office
-    office -->|west| lab
-```
+![房间方位图](docs/room-map.svg)
 
-五个房间、九条有向出口，`outside` 是枢纽，`lab` 与 `office` 构成一条支线。地图数据全部硬编码在 `Game.createRooms()` 中。
+图中的方位和 `go` 命令的方向是一一对应的，`outside` 往东是 `theater`，往西是 `pub`，往南是 `lab`，从 `lab` 再往东才到 `office`，每个房间当前可用的出口都标在框里。
+
+整张地图一共五个房间、九条有向出口，`outside` 处在枢纽的位置上，`lab` 和 `office` 连成了一条支线，这些数据全都硬编码在 `Game.createRooms()` 里面。
 
 ### 2.6 设计缺陷分析
 
-阅读过程中记录以下问题，作为第三章改进工作的依据。
+读代码的过程中记下了下面几个问题：
 
-**D1 用 null 编码非法命令。** `Parser` 在校验失败时返回 `new Command(null, word2)`，`Command.isUnknown()` 再通过 `commandWord == null` 判定。用一个特殊值表示“命令不存在”，调用方必须时刻记得判空，一旦遗漏就会在 `equals` 调用处抛异常。新增命令时这个问题会被放大。
+**D1 用 null 编码非法命令。** 校验没通过的时候，`Parser` 会返回 `new Command(null, word2)`，`Command.isUnknown()` 再拿 `commandWord == null` 去判断，等于用一个特殊值来表示命令不存在，调用方就得时刻记着判空，一旦漏掉，`equals` 那一行就会抛异常；命令越加越多，这个问题也会被放得越大。
 
-**D2 输出职责散落在业务类中。** `Game.printHelp()`、`Room.getLongDescription()`、`CommandWords.showAll()` 三处都在直接 `System.out.print`。显示格式与业务逻辑绑死，换一种输出方式（图形界面、网络传输）就要改动多个类。
+**D2 输出职责散落在业务类中。** `Game.printHelp()`、`Room.getLongDescription()`、`CommandWords.showAll()` 这三处都在直接调 `System.out.print`，显示格式跟业务逻辑绑死在一起，如果要换一种输出方式，无论是做成图形界面还是走网络传输，都得同时动好几个类。
 
-**D3 `processCommand()` 的 if 链。** 每增加一个命令就要在方法中插入一个 `else if` 分支。当前只有三条命令，加入 `look`、`take`、`drop`、`back` 后该方法会迅速膨胀，且每条命令的执行逻辑仍需另写方法，分派与实现分离得不彻底。
+**D3 `processCommand()` 的 if 链。** 每多一个命令，就得往这个方法里再插一个 `else if` 分支，眼下只有三条命令还看不出问题，如果有其他命令，都加进来，方法体会迅速膨胀，而且每条命令的执行逻辑还得另写一个方法，可扩展性差，违反开闭原则。
 
-**D4 地图数据硬编码。** 房间的创建与连接全部写在 `Game.createRooms()` 中，共 20 余行。调整地图必须修改代码并重新编译，无法通过配置描述。
+**D4 地图数据硬编码。** 房间怎么建、出口怎么连，二十来行全堆在 `Game.createRooms()` 里，想调整地图就得改代码再重新编译，没法用配置的方式描述出来。
 
-**D5 出口显示顺序不可控。** `Room.getExitString()` 遍历 `HashMap.keySet()`，输出顺序取决于哈希桶分布而非方向约定。当前显示为 `east south west` 属巧合，一旦增删出口，已有方向的顺序可能重排。
+**D5 出口显示顺序不可控。** `Room.getExitString()` 遍历的是 `HashMap.keySet()`，打印出来的顺序由哈希桶的分布决定，跟方向本身没有关系，现在显示成 `east south west` 只能算碰巧，出口一增一减，已有方向的先后就可能被重排。
 
-**D6 `help` 文本与命令词表分离。** 命令词由 `CommandWords` 维护，而 `help` 的引导语写在 `Game.printHelp()` 里，二者需同步维护。新增命令时若忘记改 `Game`，帮助信息就会与实际可用命令不符。
+**D6 `help` 文本与命令词表分离。** 命令词放在 `CommandWords` 里维护，`help` 的引导语却写在 `Game.printHelp()` 里，两边得同步着改；新增命令时要是忘了动 `Game`，帮助信息就跟实际能用的命令对不上了。
 
 ## 三、设计改进与功能扩充
 
-每一项改进按「问题—方案—实现—验证」四段记录，并对应一个独立分支与合并请求。
+每一项改进都按问题、方案、实现、验证这四段来记，并且各自对应一个独立的分支和合并请求。
 
 ### 3.1 重构：命令分派改为可扩展结构
 
-- 问题：见 D1、D3。命令以字符串比较分派，新命令需修改 `processCommand()`。
-- 方案：待补充（候选方向：命令对象多态、`Map<String, Command>` 映射到处理者、或统一 `Command` 抽象类 + 子类实现 `execute()`）。
+- 问题：见 D1、D3，命令靠字符串比较来分派，每加一个新命令都得去动 `processCommand()`。
+- 方案：待补充，目前想到的方向有命令对象多态、拿 `Map<String, Command>` 把命令词映射到对应的处理者，或者把 `Command` 做成抽象类、由子类去实现 `execute()`。
 - 实现：待补充
-- 验证：待补充（新增命令时 `processCommand()` 无需改动，即为达成目标）
+- 验证：待补充，新增命令时 `processCommand()` 不需要改动，就算达到目的。
 
 ### 3.2 扩充：引入 Player 类
 
-- 问题：`currentRoom` 由 `Game` 持有，玩家的位置、随身物品等状态无归属。
+- 问题：`currentRoom` 一直由 `Game` 拿着，玩家的位置、随身带着的东西这些状态没有明确的归属。
 - 方案：待补充
 - 实现：待补充
 - 验证：待补充
 
 ### 3.3 扩充：房间物件与拾取丢弃
 
-- 问题：房间只能被“经过”，不能承载任何可交互内容。
-- 方案：待补充（物品类、房间容器、`take` / `drop` / `items` 命令、负重上限）
+- 问题：房间目前只能被走过去，没法承载任何可以交互的内容。
+- 方案：待补充，大致要牵涉物品类、房间里的容器、`take` 和 `drop`、`items` 这几个命令，还有负重的上限。
 - 实现：待补充
 - 验证：待补充
 
 ### 3.4 扩充：back 命令
 
-- 问题：玩家只能前进，无法回退。
-- 方案：待补充（单步回退与逐层回退的实现取舍）
+- 问题：玩家只能往前走，走错了退不回来。
+- 方案：待补充，单步回退和逐层回退这两种做法得先权衡一下。
 - 实现：待补充
 - 验证：待补充
 
 ### 3.5 其他可选改进
 
-- 出口按固定方向顺序输出（对应 D5）
-- `help` 文本由 `CommandWords` 统一提供（对应 D6）
-- 图形界面：低优先级，仅在前述工作完成后考虑（对应 D2）
+待补充。
 
 ## 四、单元测试
 
 ### 4.1 框架与目录
 
-- 构建工具：待补充（Maven 或 Gradle）
+- 构建工具：待补充。
 - 测试框架：JUnit 5
 - 测试源码目录：`src/test/java/cn/edu/whut/sept/zuul/`
 
@@ -220,23 +208,23 @@ graph LR
 
 ### 4.3 测试执行结果
 
-待补充（附构建输出或覆盖率报告摘要）。
+待补充。
 
 ## 五、编码规范与注释
 
 ### 5.1 注释规范
 
-全部源码按 Javadoc 规范标注，覆盖包、类、方法、参数与返回值，保留模板中 `Game` 类的标注样例风格，统一使用 `@author`、`@version`、`@param`、`@return`。
+全部源码都按 Javadoc 的规范来标注，包、类、方法、参数和返回值都要覆盖到，模板里 `Game` 类的标注样例可以当作风格上的参照，`@author`、`@version`、`@param`、`@return` 这几类标签统一用上。
 
 ### 5.2 命名与格式
 
-- 类名大驼峰，方法与变量小驼峰，常量全大写。
-- 左花括号不换行，缩进四个空格，与模板既有风格保持一致。
-- 单方法长度控制在 30 行以内，超出则拆分。
+- 类名采用大驼峰，方法和变量用小驼峰，常量全部大写；
+- 左花括号不另起一行，缩进统一四个空格，跟模板里已有的风格保持一致；
+- 单个方法的长度控制在三十行以内，超了就拆开。
 
 ### 5.3 静态检查
 
-模板自带 GitHub Actions 工作流 `.github/workflows/linter.yml`，在向非 `master` 分支推送及向 `master` 发起合并请求时触发 super-linter 检查。本次开发全程走分支与合并请求流程，使该检查在每次合并前生效。
+模板自带了一个 GitHub Actions 工作流 `.github/workflows/linter.yml`，往非 `master` 分支推送、以及向 `master` 发起合并请求的时候会触发 super-linter 检查；这次开发全程都走分支加合并请求的路子，让这项检查在每次合并之前都能跑上一遍。
 
 ## 六、版本管理过程
 
@@ -254,15 +242,15 @@ graph LR
 
 ### 6.2 提交规范
 
-提交信息采用 `类型: 简述` 格式，类型取 `feat`、`fix`、`refactor`、`docs`、`test`、`chore`。每次提交聚焦单一改动，避免将重构与功能扩充混在同一次提交中。
+提交信息按类型加简述的格式来写，类型从 `feat`、`fix`、`refactor`、`docs`、`test`、`chore` 里挑一个；一次提交只装一件事，别把重构和功能扩充混进同一笔里。
 
 ### 6.3 过程记录
 
-待补充（列出合并请求编号、对应分支、主要改动与合并时间，可直接引用 GitHub 记录）。
+待补充。
 
 ## 七、问题与反思
 
-待补充。建议围绕三个方向展开：重构过程中遇到的取舍、单元测试暴露出的设计问题、对个人软件过程的理解。
+待补充。
 
 ## 附录 A 编译与运行
 
@@ -273,10 +261,10 @@ javac -encoding UTF-8 -d out $(find src -name "*.java")
 java -cp out cn.edu.whut.sept.zuul.Main
 ```
 
-`-encoding UTF-8` 不可省略，源码含中文注释与房间描述。编译产物输出至 `out/`，该目录已在 `.gitignore` 中排除。
+`-encoding UTF-8` 这个参数不能省，源码里带着中文注释和房间描述；编译产物会输出到 `out/` 目录，该目录已经写进 `.gitignore` 排除掉了。
 
 ## 附录 B 参考资料
 
-- 课程提供：《c7-样例工程结构基本说明》（第 7 章 类的设计）
+- 《c7-样例工程结构基本说明》（第 7 章 类的设计）
 - 模板仓库 README：任务要求与功能扩充候选清单
 - Javadoc 官方规范、JUnit 5 用户指南
