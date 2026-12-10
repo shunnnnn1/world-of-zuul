@@ -1,3 +1,5 @@
+package cn.edu.whut.sept.zuul;
+
 /**
  * 该类是“World-of-Zuul”应用程序的主类。
  * 《World of Zuul》是一款简单的文本冒险游戏。用户可以在一些房间组成的迷宫中探险。
@@ -9,13 +11,22 @@
  * 接收用户输入，并将用户输入转换成命令后开始运行游戏。
  *
  * @author  Michael Kölling and David J. Barnes
+ * @author  程子顺（Javadoc 标注）
  * @version 1.0
  */
-package cn.edu.whut.sept.zuul;
-
 public class Game
 {
+    /**
+     * 输入解析器，负责从控制台读取一行输入并解析成命令对象。
+     */
     private Parser parser;
+
+    /**
+     * 玩家当前所在的房间。
+     *
+     * <p>玩家移动时由 {@link #goRoom(Command)} 改写这个引用，玩家的位置状态目前
+     * 由本类直接持有，没有独立的玩家对象。</p>
+     */
     private Room currentRoom;
 
     /**
