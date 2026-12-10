@@ -238,7 +238,9 @@ Google 规范里有若干条款与模板既有的排版直接冲突，逐条比�
 
 ### 5.3 静态检查
 
-模板自带的工作流 `.github/workflows/linter.yml` 会在向非 `master` 分支推送、以及向 `master` 发起合并请求时触发 super-linter，其中 Java 部分跑的是 checkstyle 与 google-java-format。需要说明的是，模板提供的样例代码本身就不满足这两套规则的默认要求，例如 `createRooms()` 里并列声明五个 Room、常量名用小写开头，因此这项检查不会一次全绿，它的作用更多是提示可疑之处。正式提交前，我按 5.2 的取舍表把可以量化的条款人工核对了一遍，包括 import 顺序、行宽、行尾空白和注释标点。
+模板自带的工作流 `.github/workflows/linter.yml` 会在向非 `master` 分支推送、以及向 `master` 发起合并请求时触发 super-linter，其中 Java 部分跑的是 checkstyle 与 google-java-format。工作流里的 `VALIDATE_ALL_CODEBASE` 设成了 false，因此只检查本次改动涉及的文件。标注工作完成后，我在合并请求上跑过一次，检查通过。
+
+需要说明的是，检查通过并不等于代码完全符合 Google 规范，只是这些偏差没有被默认规则判为错误。模板自带的样例代码里仍然有几处不合规的写法，例如 `createRooms()` 中并列声明五个 Room、常量名以小写开头，它们属于样例原有的写法，本次没有改动，取舍理由记在 5.2。
 
 ## 六、版本管理过程
 
