@@ -11,7 +11,6 @@ package cn.edu.whut.sept.zuul;
  * 接收用户输入，并将用户输入转换成命令后开始运行游戏。
  *
  * @author  Michael Kölling and David J. Barnes
- * @author  程子顺（Javadoc 标注）
  * @version 1.0
  */
 public class Game
@@ -23,9 +22,8 @@ public class Game
 
     /**
      * 玩家当前所在的房间。
-     *
-     * <p>玩家移动时由 {@link #goRoom(Command)} 改写这个引用，玩家的位置状态目前
-     * 由本类直接持有，没有独立的玩家对象。</p>
+     * 玩家移动时由 goRoom() 改写这个引用，玩家的位置状态目前由本类直接持有，
+     * 没有独立的玩家对象。
      */
     private Room currentRoom;
 
