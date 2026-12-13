@@ -179,6 +179,7 @@ public class Game
     /**
      * 执行go指令，向房间的指定方向出口移动，如果该出口连接了另一个房间，则会进入该房间，
      * 否则打印输出错误提示信息.
+     * @param command 待执行的go指令，第二词是要去的方向名
      */
     private void goRoom(Command command)
     {
@@ -204,6 +205,7 @@ public class Game
 
     /**
      * 执行Quit指令，用户退出游戏。如果用户在命令中输入了其他参数，则进一步询问用户是否真的退出.
+     * @param command 待执行的quit指令，若带了第二词则不会退出
      * @return 如果游戏需要退出则返回true，否则返回false.
      */
     private boolean quit(Command command)
