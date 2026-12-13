@@ -1,5 +1,8 @@
 package cn.edu.whut.sept.zuul;
 
+import java.util.HashMap;
+import java.util.Map;
+
 /**
  * 该类是“World-of-Zuul”应用程序的主类。
  * 《World of Zuul》是一款简单的文本冒险游戏。用户可以在一些房间组成的迷宫中探险。
@@ -28,12 +31,49 @@ public class Game
     private Room currentRoom;
 
     /**
-     * 创建游戏并初始化内部数据和解析器.
+     * 命令分派表，键是命令词，值是该命令对应的处理者。
+     * 新增一条命令时只需要在构造函数里注册一行，processCommand() 不必改动。
+     */
+    private final Map<String, CommandHandler> handlers;
+
+    /**
+     * 创建游戏并初始化房间、解析器与命令分派表.
      */
     public Game()
     {
         createRooms();
         parser = new Parser();
+
+        handlers = new HashMap<>();
+
+        handlers.put("help", new CommandHandler()
+        {
+            @Override
+            public boolean execute(Command command)
+            {
+                printHelp();
+                return false;
+            }
+        });
+
+        handlers.put("go", new CommandHandler()
+        {
+            @Override
+            public boolean execute(Command command)
+            {
+                goRoom(command);
+                return false;
+            }
+        });
+
+        handlers.put("quit", new CommandHandler()
+        {
+            @Override
+            public boolean execute(Command command)
+            {
+                return quit(command);
+            }
+        });
     }
 
     /**
@@ -100,30 +140,25 @@ public class Game
 
     /**
      * 执行用户输入的游戏指令.
+     * 分派不再依赖 if 链，而是拿命令词到分派表里取对应的处理者，
+     * 因此新增命令时只需往表中注册，本方法保持不变.
      * @param command 待处理的游戏指令，由解析器从用户输入内容生成.
      * @return 如果执行的是游戏结束指令，则返回true，否则返回false.
      */
     private boolean processCommand(Command command)
     {
-        boolean wantToQuit = false;
-
         if(command.isUnknown()) {
             System.out.println("I don't know what you mean...");
             return false;
         }
 
-        String commandWord = command.getCommandWord();
-        if (commandWord.equals("help")) {
-            printHelp();
+        CommandHandler handler = handlers.get(command.getCommandWord());
+        if(handler == null) {
+            // 命令词已登记在词表中却没有对应处理者，说明注册被遗漏了
+            System.out.println("I don't know what you mean...");
+            return false;
         }
-        else if (commandWord.equals("go")) {
-            goRoom(command);
-        }
-        else if (commandWord.equals("quit")) {
-            wantToQuit = quit(command);
-        }
-        // else command not recognised.
-        return wantToQuit;
+        return handler.execute(command);
     }
 
     // implementations of user commands:
