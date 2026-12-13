@@ -5,8 +5,8 @@
 | 项目 | 内容 |
 |---|---|
 | 姓名 / 学号 | 程子顺 / 1024004996 |
-| 个人仓库 | https://github.com/shunnnnn1/world-of-zuul |
-| 模板仓库 | https://github.com/wutaise/world-of-zuul-1-template |
+| 个人仓库 | <https://github.com/shunnnnn1/world-of-zuul> |
+| 模板仓库 | <https://github.com/wutaise/world-of-zuul-1-template> |
 | 开发语言 / 运行环境 | Java，JDK 21（Temurin） |
 | 开发周期 | 2026-12-07 至 2026-12-27 |
 
@@ -20,7 +20,7 @@ World of Zuul 是一款靠文本交互推进的探险类游戏，玩家会在若
 
 ### 2.1 目录与文件组织
 
-```
+```text
 world-of-zuul/
 ├── .github/workflows/linter.yml      GitHub Actions 代码检查工作流
 ├── .gitignore                        忽略 out/ 与 .idea/
@@ -119,7 +119,7 @@ classDiagram
 
 | 步 | 位置 | 发生了什么 | 状态变化 |
 |---|---|---|---|
-| 1 | `Parser.getCommand()` | 输出提示符 `> `，用 `reader.nextLine()` 读取一行；另建 `Scanner` 切分该行，得到 `word1="go"`、`word2="east"` | 无 |
+| 1 | `Parser.getCommand()` | 输出提示符 `>` 和一个空格，用 `reader.nextLine()` 读取一行；另建 `Scanner` 切分该行，得到 `word1="go"`、`word2="east"` | 无 |
 | 2 | `CommandWords.isCommand("go")` | 遍历白名单 `{go, quit, help}`，命中返回 `true` | 无 |
 | 3 | `Parser.getCommand()` | `new Command("go", "east")` 并返回 | 新建 `Command` 实例 |
 | 4 | `Game.processCommand()` | `isUnknown()` 返回 `false`；`commandWord.equals("go")` 命中，转入 `goRoom()` | 无 |
