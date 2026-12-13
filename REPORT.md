@@ -5,8 +5,8 @@
 | 项目 | 内容 |
 |---|---|
 | 姓名 / 学号 | 程子顺 / 1024004996 |
-| 个人仓库 | https://github.com/shunnnnn1/world-of-zuul |
-| 模板仓库 | https://github.com/wutaise/world-of-zuul-1-template |
+| 个人仓库 | <https://github.com/shunnnnn1/world-of-zuul> |
+| 模板仓库 | <https://github.com/wutaise/world-of-zuul-1-template> |
 | 开发语言 / 运行环境 | Java，JDK 21（Temurin） |
 | 开发周期 | 2026-12-07 至 2026-12-27 |
 
@@ -20,7 +20,7 @@ World of Zuul 是一款靠文本交互推进的探险类游戏，玩家会在若
 
 ### 2.1 目录与文件组织
 
-```
+```text
 world-of-zuul/
 ├── .github/workflows/linter.yml      GitHub Actions 代码检查工作流
 ├── .gitignore                        忽略 out/ 与 .idea/
@@ -119,7 +119,7 @@ classDiagram
 
 | 步 | 位置 | 发生了什么 | 状态变化 |
 |---|---|---|---|
-| 1 | `Parser.getCommand()` | 输出提示符 `> `，用 `reader.nextLine()` 读取一行；另建 `Scanner` 切分该行，得到 `word1="go"`、`word2="east"` | 无 |
+| 1 | `Parser.getCommand()` | 输出提示符 `>` 和一个空格，用 `reader.nextLine()` 读取一行；另建 `Scanner` 切分该行，得到 `word1="go"`、`word2="east"` | 无 |
 | 2 | `CommandWords.isCommand("go")` | 遍历白名单 `{go, quit, help}`，命中返回 `true` | 无 |
 | 3 | `Parser.getCommand()` | `new Command("go", "east")` 并返回 | 新建 `Command` 实例 |
 | 4 | `Game.processCommand()` | `isUnknown()` 返回 `false`；`commandWord.equals("go")` 命中，转入 `goRoom()` | 无 |
@@ -238,9 +238,34 @@ Google 规范里有若干条款与模板既有的排版直接冲突，逐条比�
 
 ### 5.3 静态检查
 
-模板自带的工作流 `.github/workflows/linter.yml` 会在向非 `master` 分支推送、以及向 `master` 发起合并请求时触发 super-linter，其中 Java 部分跑的是 checkstyle 与 google-java-format。工作流里的 `VALIDATE_ALL_CODEBASE` 设成了 false，因此只检查本次改动涉及的文件。标注工作完成后，我在合并请求上跑过一次，检查通过。
+模板自带的工作流 `.github/workflows/linter.yml` 会在向非 `master` 分支推送、以及向 `master` 发起合并请求时触发 super-linter，其中 Java 部分跑的是 checkstyle 与 google-java-format。工作流把 `VALIDATE_ALL_CODEBASE` 设成了 false，只检查本次改动涉及的文件，推送范围就直接决定了检查范围。
 
-需要说明的是，检查通过并不等于代码完全符合 Google 规范，只是这些偏差没有被默认规则判为错误。模板自带的样例代码里仍然有几处不合规的写法，例如 `createRooms()` 中并列声明五个 Room、常量名以小写开头，它们属于样例原有的写法，本次没有改动，取舍理由记在 5.2。
+重构分支第一次推送（`8ca7701`）时检查就报了 35 条 checkstyle 错误，全部来自工作流默认使用的 Sun 规则集。这 35 条里只有 2 条是真实缺口，`goRoom()` 和 `quit()` 有参数却没写 `@param`，属于标注本身漏掉的，补上之后覆盖才完整。其余 33 条与样例工程既有的排版冲突，具体分布如下。
+
+| 规则 | 条数 | 规则要求 | 样例工程的写法 |
+|---|---|---|---|
+| `LeftCurly` | 15 | 左花括号写在语句末尾 | 另起一行 |
+| `RightCurly` | 2 | `else` 与右花括号同行 | 另起一行 |
+| `FinalParameters` | 6 | 所有方法参数声明成 `final` | 未加 `final` |
+| `WhitespaceAfter` | 4 | `if` 与括号之间留空格 | 写作 `if(` |
+| `NoWhitespaceAfter` | 1 | `!` 后不留空格 | 写作 `! finished` |
+| `LineLength` | 1 | 每行不超过 80 字符 | 一条 88 字符的语句 |
+| `MultipleVariableDeclarations` | 1 | 一次只声明一个变量 | `createRooms()` 里并列声明五个 Room |
+| `JavadocStyle` | 3 | 注释首句以半角句点结尾 | 以中文句号收尾 |
+
+其中行宽与变量声明两条指向的是模板原始代码本身，`LineLength` 报在 `printWelcome()` 那条 88 字符的语句上，`MultipleVariableDeclarations` 报在 `createRooms()` 并列声明五个 Room 的那一行。也就是说，老师提供的样例代码拿同一套规则检查同样会报错。
+
+按 Sun 规范改到全绿，意味着把六个源文件的括号、参数、空格全部重排，与标注任务的目标相反。最终没有动样例代码，而是给项目配置了一套自定义规则，做法见 5.4。补上两处 `@param` 并调整规则后重新推送（`97dc6f1`），检查通过。
+
+### 5.4 自定义检查规则
+
+super-linter 在 Java 上按 `JAVA_FILE_NAME` 指定的文件名到 `.github/linters/` 目录查找配置，该变量默认值为 `sun_checks.xml`，新增一个同名文件即可整套替换默认规则，不必改动模板提供的工作流。这份配置的取舍分两类。
+
+保留的十一项检查针对代码实质，分三组。导入一组三条：`AvoidStarImport`、`UnusedImports`、`RedundantImport`。空白与行宽一组四条：`FileTabCharacter`、`NewlineAtEndOfFile`、`LineLength`、`RegexpSingleline`，其中列宽上限从 80 放宽到 120，样例里那条 88 字符的语句就不必折行。注释一组四条：`MissingJavadocType`、`JavadocType`、`MissingJavadocMethod`、`JavadocMethod`，负责公共类型与方法必须有注释，且 `@param`、`@return` 不得缺失。
+
+去掉的五条只涉及排版，且与样例工程冲突：`LeftCurly`、`RightCurly`、`FinalParameters`、`WhitespaceAfter`、`NoWhitespaceAfter`。`JavadocStyle` 也没有保留，它要求注释首句以半角句点结尾，而中文注释用句号收尾更自然。
+
+规则改动之后不能只看是否通过，还要确认它真能报错。为此单独写了一份故意违规的源文件做反例，星号导入、类缺注释、方法缺注释、行尾空白四处全部被抓出，说明保留的规则不是空配置。本地用与 super-linter v4.10.0 一致的 checkstyle 10.3.4 对全部源文件跑了一遍，零违规。
 
 ## 六、版本管理过程
 
