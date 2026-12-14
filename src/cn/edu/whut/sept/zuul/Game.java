@@ -28,25 +28,30 @@ public class Game
      * 玩家移动时由 goRoom() 改写这个引用，玩家的位置状态目前由本类直接持有，
      * 没有独立的玩家对象。
      */
-    private Room currentRoom;
+    /**
+     * 玩家对象，保存玩家当前所在的房间与随身物品。
+     * 位置状态从本类移到 Player 之后，Game 只负责流程控制。
+     */
+    private Player player;
 
     /**
      * 命令分派表，键是命令词，值是该命令对应的处理者。
-     * 新增一条命令时只需要在构造函数里注册一行，processCommand() 不必改动。
+     * 新增一条命令时只需要调用一次 registerCommand()，processCommand() 不必改动。
      */
     private final Map<String, CommandHandler> handlers;
 
     /**
-     * 创建游戏并初始化房间、解析器与命令分派表.
+     * 创建游戏并初始化房间、玩家、解析器与命令分派表.
      */
     public Game()
     {
-        createRooms();
+        Room startRoom = createRooms();
         parser = new Parser();
+        player = new Player("玩家", startRoom);
 
         handlers = new HashMap<>();
 
-        handlers.put("help", new CommandHandler()
+        registerCommand("help", new CommandHandler()
         {
             @Override
             public boolean execute(Command command)
@@ -56,7 +61,7 @@ public class Game
             }
         });
 
-        handlers.put("go", new CommandHandler()
+        registerCommand("go", new CommandHandler()
         {
             @Override
             public boolean execute(Command command)
@@ -66,7 +71,57 @@ public class Game
             }
         });
 
-        handlers.put("quit", new CommandHandler()
+        registerCommand("look", new CommandHandler()
+        {
+            @Override
+            public boolean execute(Command command)
+            {
+                look();
+                return false;
+            }
+        });
+
+        registerCommand("take", new CommandHandler()
+        {
+            @Override
+            public boolean execute(Command command)
+            {
+                takeItem(command);
+                return false;
+            }
+        });
+
+        registerCommand("drop", new CommandHandler()
+        {
+            @Override
+            public boolean execute(Command command)
+            {
+                dropItem(command);
+                return false;
+            }
+        });
+
+        registerCommand("items", new CommandHandler()
+        {
+            @Override
+            public boolean execute(Command command)
+            {
+                showItems();
+                return false;
+            }
+        });
+
+        registerCommand("eat", new CommandHandler()
+        {
+            @Override
+            public boolean execute(Command command)
+            {
+                eatCookie(command);
+                return false;
+            }
+        });
+
+        registerCommand("quit", new CommandHandler()
         {
             @Override
             public boolean execute(Command command)
@@ -77,9 +132,22 @@ public class Game
     }
 
     /**
-     * 创建所有房间对象并连接其出口用以构建迷宫.
+     * 注册一条命令，同时写入分派表与命令词表。
+     * 两处只在这一个方法里写入，新增命令不必记得改第二个地方。
+     * @param word 命令词
+     * @param handler 该命令的处理者
      */
-    private void createRooms()
+    private void registerCommand(String word, CommandHandler handler)
+    {
+        handlers.put(word, handler);
+        parser.addCommandWord(word);
+    }
+
+    /**
+     * 创建所有房间对象、放置物品并连接出口用以构建迷宫.
+     * @return 游戏的起始房间，玩家从这里出发
+     */
+    private Room createRooms()
     {
         Room outside, theater, pub, lab, office;
 
@@ -104,7 +172,14 @@ public class Game
 
         office.setExit("west", lab);
 
-        currentRoom = outside;  // start game outside
+        // put items into the rooms
+        outside.addItem(new Item("map", "a campus map", 50));
+        pub.addItem(new Item("cookie", "a magic cookie", 100));
+        lab.addItem(new Item("key", "a small brass key", 30));
+        lab.addItem(new Item("server", "an old server", 800));
+        office.addItem(new Item("cookie", "a magic cookie", 100));
+
+        return outside;
     }
 
     /**
@@ -135,7 +210,7 @@ public class Game
         System.out.println("World of Zuul is a new, incredibly boring adventure game.");
         System.out.println("Type 'help' if you need help.");
         System.out.println();
-        System.out.println(currentRoom.getLongDescription());
+        System.out.println(player.getCurrentRoom().getLongDescription());
     }
 
     /**
@@ -192,15 +267,157 @@ public class Game
         String direction = command.getSecondWord();
 
         // Try to leave current room.
-        Room nextRoom = currentRoom.getExit(direction);
+        Room nextRoom = player.getCurrentRoom().getExit(direction);
 
         if (nextRoom == null) {
             System.out.println("There is no door!");
         }
         else {
-            currentRoom = nextRoom;
-            System.out.println(currentRoom.getLongDescription());
+            player.setCurrentRoom(nextRoom);
+            System.out.println(nextRoom.getLongDescription());
         }
+    }
+
+    /**
+     * 执行look指令，输出当前房间的描述、出口以及房间内的物品.
+     */
+    private void look()
+    {
+        System.out.println(player.getCurrentRoom().getLongDescription());
+        System.out.println(player.getCurrentRoom().getItemString());
+    }
+
+    /**
+     * 执行take指令，把房间里的指定物品放进背包.
+     * 没写物品名、房间没有该物品、超过负重上限三种情况分别给出提示，
+     * 只有真正放进背包之后才把物品从房间移除.
+     * @param command 待执行的take指令，第二词是要拾取的物品名
+     */
+    private void takeItem(Command command)
+    {
+        if(!command.hasSecondWord()) {
+            System.out.println("Take what?");
+            return;
+        }
+
+        String itemName = command.getSecondWord();
+        Room room = player.getCurrentRoom();
+
+        if(!room.hasItem(itemName)) {
+            System.out.println("There is no " + itemName + " here.");
+            return;
+        }
+
+        Item item = room.getItem(itemName);
+        if(!player.addItem(item)) {
+            System.out.println("That is too heavy. You are carrying "
+                    + player.getTotalWeight() + "g of " + player.getMaxWeight() + "g.");
+            return;
+        }
+
+        room.removeItem(itemName);
+        System.out.println("You take the " + itemName + ".");
+    }
+
+    /**
+     * 执行drop指令，把背包里的物品放回当前房间.
+     * 第二词写 all 时一次丢弃全部物品.
+     * @param command 待执行的drop指令，第二词是要丢弃的物品名或 all
+     */
+    private void dropItem(Command command)
+    {
+        if(!command.hasSecondWord()) {
+            System.out.println("Drop what?");
+            return;
+        }
+
+        String itemName = command.getSecondWord();
+        if(itemName.equals("all")) {
+            dropAllItems();
+            return;
+        }
+
+        Item item = player.removeItem(itemName);
+        if(item == null) {
+            System.out.println("You don't have that.");
+            return;
+        }
+
+        player.getCurrentRoom().addItem(item);
+        System.out.println("You drop the " + itemName + ".");
+    }
+
+    /**
+     * 把背包里的物品一次全部放回当前房间.
+     * 遍历的是背包的副本，边遍历边移除不会打乱集合。
+     */
+    private void dropAllItems()
+    {
+        Map<String, Item> carried = player.getItems();
+        if(carried.isEmpty()) {
+            System.out.println("You are not carrying anything.");
+            return;
+        }
+
+        for(Item item : carried.values()) {
+            player.removeItem(item.getName());
+            player.getCurrentRoom().addItem(item);
+        }
+        System.out.println("You drop everything you are carrying.");
+    }
+
+    /**
+     * 执行items指令，输出当前房间内的物品与总重量，
+     * 以及玩家随身携带的物品与总重量.
+     */
+    private void showItems()
+    {
+        Room room = player.getCurrentRoom();
+
+        System.out.println("In this room:");
+        System.out.println("  " + room.getItemString());
+        System.out.println("  Total weight: " + room.getTotalWeight() + "g.");
+
+        System.out.println("You are carrying:");
+        if(player.isCarryingNothing()) {
+            System.out.println("  nothing.");
+        }
+        else {
+            for(Item item : player.getItems().values()) {
+                System.out.println("  " + item.getLongDescription());
+            }
+        }
+        System.out.println("  Total weight: " + player.getTotalWeight()
+                + "g of " + player.getMaxWeight() + "g.");
+    }
+
+    /**
+     * 执行eat指令，吃掉背包里的魔法饼干并提高负重上限.
+     * 只有物品名是 cookie 时才生效。
+     * @param command 待执行的eat指令，第二词应当是 cookie
+     */
+    private void eatCookie(Command command)
+    {
+        if(!command.hasSecondWord()) {
+            System.out.println("Eat what?");
+            return;
+        }
+
+        String itemName = command.getSecondWord();
+        if(!itemName.equals("cookie")) {
+            System.out.println("You can only eat a cookie.");
+            return;
+        }
+
+        if(!player.hasItem("cookie")) {
+            System.out.println("You don't have a cookie.");
+            return;
+        }
+
+        player.removeItem("cookie");
+        player.increaseMaxWeight(200);
+        System.out.println("You eat the cookie. You feel stronger.");
+        System.out.println("Your carrying capacity is now " + player.getMaxWeight() + "g.");
     }
 
     /**
