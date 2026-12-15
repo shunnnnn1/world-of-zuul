@@ -262,33 +262,66 @@ classDiagram
 
 ### 4.1 框架与目录
 
-- 构建工具：待补充。
-- 测试框架：JUnit 5
-- 测试源码目录：`test/cn/edu/whut/sept/zuul/`（与 `src` 平级，不放 `src/test/java`，否则会被当成主源码一起编译）
+- 构建工具：Maven 3.9.16，配置文件 `pom.xml` 放在仓库根目录，编译目标 Java 17（本机 JDK 21）。
+- 测试框架：JUnit 5，依赖 `junit-jupiter` 5.9.2。
+- 测试源码目录：`test/cn/edu/whut/sept/zuul/`。
+
+目录不是 Maven 默认布局，`pom.xml` 里显式写了 `sourceDirectory` 为 `src`、`testSourceDirectory` 为 `test`，因为样例工程的源码就在 `src/` 下，挪到 `src/main/java` 会打乱老师给的结构。测试目录也不能放 `src/test/java`，那样会被当成主源码一起编译。
+
+`Game.processCommand()` 从 `private` 降为包级可见，测试类与它同包，可直接构造 `Command` 调用并断言返回值，不必经由 `play()` 喂标准输入。
 
 ### 4.2 用例清单
 
-| 被测类 | 用例 | 预期结果 | 状态 |
+共六个测试类二十八个用例，全部通过。
+
+| 测试类 | 用例 | 验证点 | 结果 |
 |---|---|---|---|
-| `Command` | 构造时仅给一个词 | `hasSecondWord()` 为 false | 待补充 |
-| `Command` | 命令词为 null | `isUnknown()` 为 true | 待补充 |
-| `CommandWords` | 传入已登记词汇 | `isCommand()` 返回 true | 待补充 |
-| `CommandWords` | 传入未登记词汇或 null | 返回 false，不抛异常 | 待补充 |
-| `CommandWords` | `addCommandWord()` 后新词可用，重复添加不产生重复项 | 新词 `isCommand()` 为 true，`showAll()` 只输出一次 | 待补充 |
-| `Room` | 设置出口后按方向取 | 返回对应房间 | 待补充 |
-| `Room` | 取不存在的方向 | 返回 null | 待补充 |
-| `Room` | 放入物品后按名取走 | 取走后再查为 null，总重相应减少 | 待补充 |
-| `Room` | 空房间的物品清单 | 返回 `There is nothing here.` | 待补充 |
-| `Item` | 三个字段的读取与描述拼接 | 描述形如 `名字 (描述, 重量g)` | 待补充 |
-| `Player` | 背包未满时放入物品 | 返回 true，总重增加 | 待补充 |
-| `Player` | 放入会超过上限的物品 | 返回 false，背包与总重均不变 | 待补充 |
-| `Player` | 取走不存在的物品 | 返回 null，不抛异常 | 待补充 |
-| `Player` | 吃掉饼干后提升上限 | `getMaxWeight()` 增加 200 | 待补充 |
-| 命令分派 | 已注册命令与未注册命令各走一遍 | 前者执行对应方法，后者按未知命令提示 | 待补充 |
+| `CommandTest` | `oneWordCommandHasNoSecondWord` | 只给一个词时 `hasSecondWord()` 为 false | 通过 |
+| `CommandTest` | `nullCommandWordIsUnknown` | 命令词为 null 时 `isUnknown()` 为 true | 通过 |
+| `CommandTest` | `bothWordsAreStored` | 两个词都能原样取回 | 通过 |
+| `CommandWordsTest` | `initialCommandsAreRecognised` | 初始登记的三条命令都能识别 | 通过 |
+| `CommandWordsTest` | `unknownWordIsRejected` | 未登记的词返回 false | 通过 |
+| `CommandWordsTest` | `nullIsRejectedWithoutException` | 传入 null 返回 false，不抛异常 | 通过 |
+| `CommandWordsTest` | `addedCommandIsRecognised` | `addCommandWord()` 之后新词可用，重复添加无副作用 | 通过 |
+| `ItemTest` | `fieldsAreStoredAsGiven` | 三个字段原样取回 | 通过 |
+| `ItemTest` | `longDescriptionIsFormattedFromFields` | 长描述形如 `名字 (描述, 重量g)` | 通过 |
+| `RoomTest` | `exitCanBeRetrievedByDirection` | 设置出口后按方向取回同一房间 | 通过 |
+| `RoomTest` | `missingExitReturnsNull` | 不存在的方向返回 null | 通过 |
+| `RoomTest` | `emptyRoomSaysNothingHere` | 空房间输出固定提示语，总重 0 | 通过 |
+| `RoomTest` | `itemCanBeAddedAndRemoved` | 放入、查到、取走，取走后不再存在 | 通过 |
+| `RoomTest` | `totalWeightSumsAllItems` | 多件物品总重等于各自重量之和 | 通过 |
+| `RoomTest` | `getItemsReturnsCopy` | 清空返回的物品表不影响房间 | 通过 |
+| `PlayerTest` | `initialStateIsEmpty` | 初始位置、空背包、上限 500 克 | 通过 |
+| `PlayerTest` | `lightItemCanBeCarried` | 放得下时返回 true，总重增加 | 通过 |
+| `PlayerTest` | `overweightItemIsRejected` | 超重时返回 false，背包与总重不变 | 通过 |
+| `PlayerTest` | `removingMissingItemReturnsNull` | 取不存在的物品返回 null | 通过 |
+| `PlayerTest` | `increasedCapacityAllowsHeavierLoad` | 上限提高后原本超重的物品可放入 | 通过 |
+| `PlayerTest` | `getItemsReturnsCopy` | 清空返回的物品表不影响玩家 | 通过 |
+| `GameTest` | `unknownCommandIsRejected` | 未知命令返回 false 并打印提示 | 通过 |
+| `GameTest` | `quitWithoutArgumentEndsGame` | `quit` 无参数时要求结束游戏 | 通过 |
+| `GameTest` | `quitWithArgumentDoesNotEndGame` | `quit now` 不退出，提示 `Quit what?` | 通过 |
+| `GameTest` | `goEastMovesPlayerToTheater` | `go east` 之后再 `look` 位置变为剧场 | 通过 |
+| `GameTest` | `helpListsAllRegisteredCommands` | `help` 列出分派表里的全部命令词 | 通过 |
+| `GameTest` | `takeMovesItemFromRoomToPlayer` | `take map` 后 `items` 显示 50g 负重 | 通过 |
+| `GameTest` | `overweightItemIsRefusedWithCurrentLoad` | 拾取 800g 服务器被拒，提示当前负重 | 通过 |
+
+`GameTest` 的断言方式是重定向 `System.out` 收集输出，再对关键文本做 `contains` 判断。这样做的好处是不用为测试新增任何访问器；代价是输出文案一改，用例就要跟着改。
 
 ### 4.3 测试执行结果
 
-待补充。
+执行命令为 `mvn test`，结果为 `BUILD SUCCESS`：
+
+| 测试类 | 用例数 | 失败 | 错误 | 跳过 | 耗时 |
+|---|---|---|---|---|---|
+| `CommandTest` | 3 | 0 | 0 | 0 | 0.024s |
+| `CommandWordsTest` | 4 | 0 | 0 | 0 | 0.007s |
+| `ItemTest` | 2 | 0 | 0 | 0 | 0.001s |
+| `RoomTest` | 6 | 0 | 0 | 0 | 0.002s |
+| `PlayerTest` | 6 | 0 | 0 | 0 | 0.004s |
+| `GameTest` | 7 | 0 | 0 | 0 | 0.029s |
+| 合计 | 28 | 0 | 0 | 0 | — |
+
+第一次跑时 `PlayerTest.increasedCapacityAllowsHeavierLoad` 失败，原因是用例本身算错了数：上限 500 加 200 得 700，装不下 50+800 的 850，测试断言写成了「应当能装下」。把增量改成 400 后通过，产品代码没有改动。
 
 ## 五、编码规范与注释
 

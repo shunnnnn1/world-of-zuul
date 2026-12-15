@@ -1,0 +1,160 @@
+package cn.edu.whut.sept.zuul;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * 测试 Game 的命令分派与几条命令的实际效果。
+ * 通过重定向 System.out 收集输出，再对关键文本做断言。
+ * @author  程子顺
+ * @version 1.0
+ */
+class GameTest
+{
+    private PrintStream originalOut;
+
+    private ByteArrayOutputStream captured;
+
+    /**
+     * 每个用例开始前接管标准输出。
+     */
+    @BeforeEach
+    void redirectOut()
+    {
+        originalOut = System.out;
+        captured = new ByteArrayOutputStream();
+        System.setOut(new PrintStream(captured, true, StandardCharsets.UTF_8));
+    }
+
+    /**
+     * 每个用例结束后恢复标准输出。
+     */
+    @AfterEach
+    void restoreOut()
+    {
+        System.setOut(originalOut);
+    }
+
+    /**
+     * 取出目前捕获到的全部输出。
+     * @return 控制台文本
+     */
+    private String transcript()
+    {
+        return captured.toString(StandardCharsets.UTF_8);
+    }
+
+    /**
+     * 命令词为 null 时按未知命令处理，返回 false 并打印提示。
+     */
+    @Test
+    void unknownCommandIsRejected()
+    {
+        Game game = new Game();
+
+        boolean wantToQuit = game.processCommand(new Command(null, null));
+
+        assertFalse(wantToQuit);
+        assertTrue(transcript().contains("I don't know what you mean..."));
+    }
+
+    /**
+     * quit 不带第二词时要求结束游戏。
+     */
+    @Test
+    void quitWithoutArgumentEndsGame()
+    {
+        Game game = new Game();
+
+        boolean wantToQuit = game.processCommand(new Command("quit", null));
+
+        assertTrue(wantToQuit);
+    }
+
+    /**
+     * quit 带了多余的第二词时不退出，而是反问。
+     */
+    @Test
+    void quitWithArgumentDoesNotEndGame()
+    {
+        Game game = new Game();
+
+        boolean wantToQuit = game.processCommand(new Command("quit", "now"));
+
+        assertFalse(wantToQuit);
+        assertTrue(transcript().contains("Quit what?"));
+    }
+
+    /**
+     * go east 之后再看一次，位置应当变成剧场。
+     */
+    @Test
+    void goEastMovesPlayerToTheater()
+    {
+        Game game = new Game();
+
+        game.processCommand(new Command("go", "east"));
+        game.processCommand(new Command("look", null));
+
+        String output = transcript();
+        assertTrue(output.contains("You are in a lecture theater."));
+    }
+
+    /**
+     * help 会列出全部分派表里的命令词，包括扩充的五条。
+     */
+    @Test
+    void helpListsAllRegisteredCommands()
+    {
+        Game game = new Game();
+
+        game.processCommand(new Command("help", null));
+
+        String output = transcript();
+        assertTrue(output.contains("help"));
+        assertTrue(output.contains("take"));
+        assertTrue(output.contains("drop"));
+        assertTrue(output.contains("items"));
+        assertTrue(output.contains("eat"));
+    }
+
+    /**
+     * take 之后房间少一件、背包多一件，items 能同时看到两边。
+     */
+    @Test
+    void takeMovesItemFromRoomToPlayer()
+    {
+        Game game = new Game();
+
+        game.processCommand(new Command("take", "map"));
+        game.processCommand(new Command("items", null));
+
+        String output = transcript();
+        assertTrue(output.contains("You take the map."));
+        assertTrue(output.contains("Total weight: 50g of 500g."));
+    }
+
+    /**
+     * 超重物品被拒绝时不改变两边状态，并给出当前负重。
+     */
+    @Test
+    void overweightItemIsRefusedWithCurrentLoad()
+    {
+        Game game = new Game();
+
+        game.processCommand(new Command("go", "south"));
+        game.processCommand(new Command("take", "server"));
+
+        String output = transcript();
+        assertTrue(output.contains("That is too heavy."));
+        assertTrue(output.contains("0g of 500g"));
+    }
+}

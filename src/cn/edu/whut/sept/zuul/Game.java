@@ -217,10 +217,11 @@ public class Game
      * 执行用户输入的游戏指令.
      * 分派不再依赖 if 链，而是拿命令词到分派表里取对应的处理者，
      * 因此新增命令时只需往表中注册，本方法保持不变.
+     * 本方法降为包级可见，供同包的测试类直接调用，不再经由 play() 喂标准输入。
      * @param command 待处理的游戏指令，由解析器从用户输入内容生成.
      * @return 如果执行的是游戏结束指令，则返回true，否则返回false.
      */
-    private boolean processCommand(Command command)
+    boolean processCommand(Command command)
     {
         if(command.isUnknown()) {
             System.out.println("I don't know what you mean...");
