@@ -356,11 +356,11 @@ super-linter 在 Java 上按 `JAVA_FILE_NAME` 指定的文件名到 `.github/lin
 | `master` | 稳定版本，始终可编译可运行 | 长期保留 |
 | `feature/annotate` | Javadoc 标注与结构分析 | 已合并（PR #1） |
 | `feature/refactor-command` | 命令分派重构与自定义检查规则 | 已合并（PR #2） |
-| `feature/play-items` | Player 类与物件系统 | 开发中 |
+| `feature/play-items` | Player 类与物件系统 | 已合并（PR #3） |
 | `feature/back` | back 命令扩充 | 未开始 |
 | `feature/test` | 单元测试与构建配置 | 未开始 |
 
-`feature/annotate` 与 `feature/refactor-command` 合并后分支本身仍留在仓库里，内容已经进了 `master`，删不删都不影响历史，保留它们是为了在分支列表里能直接看出两个阶段的边界。
+`feature/annotate` 与 `feature/refactor-command` 合并后分支本身仍留在仓库里，内容已经进了 `master`，删不删都不影响历史，保留它们是为了在分支列表里能直接看出两个阶段的边界。`feature/play-items` 在合并后按合并请求页面的提示删掉了远端分支，提交都在 `master` 上，不受影响。
 
 ### 6.2 提交规范
 
