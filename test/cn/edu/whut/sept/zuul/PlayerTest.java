@@ -1,0 +1,105 @@
+package cn.edu.whut.sept.zuul;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * 测试 Player 的背包、负重与位置。
+ * @author  程子顺
+ * @version 1.0
+ */
+class PlayerTest
+{
+    /**
+     * 初始状态下玩家在指定房间、背包为空、上限为 500 克。
+     */
+    @Test
+    void initialStateIsEmpty()
+    {
+        Room room = new Room("outside");
+        Player player = new Player("玩家", room);
+
+        assertEquals(room, player.getCurrentRoom());
+        assertTrue(player.isCarryingNothing());
+        assertEquals(0, player.getTotalWeight());
+        assertEquals(500, player.getMaxWeight());
+    }
+
+    /**
+     * 背包放得下时返回 true，总重相应增加。
+     */
+    @Test
+    void lightItemCanBeCarried()
+    {
+        Player player = new Player("玩家", new Room("outside"));
+
+        boolean added = player.addItem(new Item("map", "a campus map", 50));
+
+        assertTrue(added);
+        assertEquals(50, player.getTotalWeight());
+        assertTrue(player.hasItem("map"));
+    }
+
+    /**
+     * 会超过负重上限的物品放不进去，背包与总重都不变。
+     */
+    @Test
+    void overweightItemIsRejected()
+    {
+        Player player = new Player("玩家", new Room("outside"));
+        player.addItem(new Item("map", "a campus map", 50));
+
+        boolean added = player.addItem(new Item("server", "an old server", 800));
+
+        assertFalse(added);
+        assertFalse(player.hasItem("server"));
+        assertEquals(50, player.getTotalWeight());
+    }
+
+    /**
+     * 取走背包里没有的物品返回 null，不抛异常。
+     */
+    @Test
+    void removingMissingItemReturnsNull()
+    {
+        Player player = new Player("玩家", new Room("outside"));
+
+        assertNull(player.removeItem("cookie"));
+    }
+
+    /**
+     * 提高上限之后，原本超重的物品可以放进背包。
+     * 上限 500 加 400 到 900，50+800 的负重刚好放得下。
+     */
+    @Test
+    void increasedCapacityAllowsHeavierLoad()
+    {
+        Player player = new Player("玩家", new Room("outside"));
+        player.addItem(new Item("map", "a campus map", 50));
+        player.increaseMaxWeight(400);
+
+        boolean added = player.addItem(new Item("server", "an old server", 800));
+
+        assertTrue(added);
+        assertEquals(900, player.getMaxWeight());
+        assertEquals(850, player.getTotalWeight());
+    }
+
+    /**
+     * 取回的物品表是副本，清空它不影响玩家。
+     */
+    @Test
+    void getItemsReturnsCopy()
+    {
+        Player player = new Player("玩家", new Room("outside"));
+        player.addItem(new Item("map", "a campus map", 50));
+
+        player.getItems().clear();
+
+        assertTrue(player.hasItem("map"));
+    }
+}
