@@ -1,6 +1,7 @@
 package cn.edu.whut.sept.zuul;
 
 import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -30,13 +31,21 @@ public class Room
     private HashMap<String, Room> exits;
 
     /**
+     * 房间内放置的物品，键是物品名。一个房间可以放任意数量、不同名的物品，
+     * 同名物品只能有一件，这一限制与 Player 的背包一致。
+     */
+    private Map<String, Item> items;
+
+    /**
      * 创建一个房间，并为它初始化一张空的出口表。
+     * 房间里的物品另行添加，初始为空。
      * @param description 房间的描述短语，应当是能直接接在 You are 后面的一句话片段
      */
     public Room(String description)
     {
         this.description = description;
         exits = new HashMap<>();
+        items = new HashMap<>();
     }
 
     /**
@@ -95,5 +104,84 @@ public class Room
     public Room getExit(String direction)
     {
         return exits.get(direction);
+    }
+
+    /**
+     * 往房间里放一件物品。
+     * 同名物品会被覆盖，因此放置前应当确认房间里还没有同名物品。
+     * @param item 待放置的物品
+     */
+    public void addItem(Item item)
+    {
+        items.put(item.getName(), item);
+    }
+
+    /**
+     * 按名字取走一件物品。
+     * @param itemName 物品名
+     * @return 取走的物品；房间里没有这个名字时返回 null
+     */
+    public Item removeItem(String itemName)
+    {
+        return items.remove(itemName);
+    }
+
+    /**
+     * 按名字查找房间里的物品，但不取走。
+     * @param itemName 物品名
+     * @return 对应的物品；房间里没有时返回 null
+     */
+    public Item getItem(String itemName)
+    {
+        return items.get(itemName);
+    }
+
+    /**
+     * 判断房间里是否有某件物品。
+     * @param itemName 物品名
+     * @return 有则返回 true
+     */
+    public boolean hasItem(String itemName)
+    {
+        return items.containsKey(itemName);
+    }
+
+    /**
+     * 获取房间内的全部物品。
+     * @return 物品名到物品的映射，返回的是副本，修改它不影响房间
+     */
+    public Map<String, Item> getItems()
+    {
+        return new HashMap<>(items);
+    }
+
+    /**
+     * 计算房间内物品的总重量。
+     * @return 总重量，单位克
+     */
+    public int getTotalWeight()
+    {
+        int total = 0;
+        for(Item item : items.values()) {
+            total += item.getWeight();
+        }
+        return total;
+    }
+
+    /**
+     * 把房间里的物品拼成一行文本，供 look 命令显示。
+     * 遍历的是 Map 的值集合，输出顺序不保证与放置顺序一致。
+     * @return 以 Items: 开头的文本；房间空着时返回 There is nothing here.
+     */
+    public String getItemString()
+    {
+        if(items.isEmpty()) {
+            return "There is nothing here.";
+        }
+        StringBuilder result = new StringBuilder("Items:");
+        for(Item item : items.values()) {
+            result.append(" ").append(item.getLongDescription()).append(";");
+        }
+        return result.toString();
     }
 }

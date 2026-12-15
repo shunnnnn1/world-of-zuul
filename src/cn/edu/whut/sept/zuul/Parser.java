@@ -80,4 +80,14 @@ public class Parser
     {
         commands.showAll();
     }
+
+    /**
+     * 往词表里追加一条命令词。
+     * Game 在注册命令处理者时通过本方法同步词表，保证词表与分派表不会脱节。
+     * @param word 命令词
+     */
+    public void addCommandWord(String word)
+    {
+        commands.addCommandWord(word);
+    }
 }

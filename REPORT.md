@@ -46,15 +46,27 @@ classDiagram
     }
     class Game {
         -Parser parser
-        -Room currentRoom
+        -Player player
+        -Map~String,CommandHandler~ handlers
         +Game()
-        -createRooms()
+        -createRooms() Room
+        -registerCommand(String, CommandHandler)
         +play()
         -printWelcome()
         -processCommand(Command) boolean
         -printHelp()
         -goRoom(Command)
+        -look()
+        -takeItem(Command)
+        -dropItem(Command)
+        -dropAllItems()
+        -showItems()
+        -eatCookie(Command)
         -quit(Command) boolean
+    }
+    class CommandHandler {
+        <<interface>>
+        +execute(Command) boolean
     }
     class Parser {
         -CommandWords commands
@@ -62,10 +74,12 @@ classDiagram
         +Parser()
         +getCommand() Command
         +showCommands()
+        +addCommandWord(String)
     }
     class CommandWords {
-        -String[] validCommands
+        -Set~String~ validCommands
         +CommandWords()
+        +addCommandWord(String)
         +isCommand(String) boolean
         +showAll()
     }
@@ -78,24 +92,66 @@ classDiagram
         +isUnknown() boolean
         +hasSecondWord() boolean
     }
+    class Player {
+        -String name
+        -Room currentRoom
+        -Map~String,Item~ items
+        -int maxWeight
+        +Player(String, Room)
+        +getName() String
+        +getCurrentRoom() Room
+        +setCurrentRoom(Room)
+        +getMaxWeight() int
+        +increaseMaxWeight(int)
+        +canCarry(Item) boolean
+        +addItem(Item) boolean
+        +removeItem(String) Item
+        +hasItem(String) boolean
+        +getItems() Map
+        +getTotalWeight() int
+        +isCarryingNothing() boolean
+    }
     class Room {
         -String description
         -HashMap~String,Room~ exits
+        -Map~String,Item~ items
         +Room(String)
         +setExit(String, Room)
         +getShortDescription() String
         +getLongDescription() String
         -getExitString() String
         +getExit(String) Room
+        +addItem(Item)
+        +removeItem(String) Item
+        +getItem(String) Item
+        +hasItem(String) boolean
+        +getItems() Map
+        +getTotalWeight() int
+        +getItemString() String
+    }
+    class Item {
+        -String name
+        -String description
+        -int weight
+        +Item(String, String, int)
+        +getName() String
+        +getDescription() String
+        +getWeight() int
+        +getLongDescription() String
     }
 
     Main ..> Game : 创建并启动
     Game --> Parser : 持有
-    Game --> Room : 记录当前房间
+    Game --> Player : 持有
+    Game --> CommandHandler : 分派表按命令词选择实现
     Game ..> Room : 创建房间
+    Game ..> Item : 创建物品
     Parser --> CommandWords : 持有
     Parser ..> Command : 创建
+    Player --> Room : 记录所在房间
+    Player --> Item : 随身携带
     Room --> Room : 出口指向邻接房间
+    Room --> Item : 房间内存放
 ```
 
 绘图工具是 mermaid，类框属于简化样式，属性与方法之间的分隔线没有画出来，跟标准 UML 类框在排版上有差别，语义是一致的。
@@ -105,13 +161,18 @@ classDiagram
 | 类 | 职责 | 持有的状态 | 协作对象 |
 |---|---|---|---|
 | `Main` | 程序入口，创建 `Game` 并启动 | 无 | `Game` |
-| `Game` | 构建地图、运行主循环、分派并执行命令 | `parser`、`currentRoom` | `Parser`、`Room` |
+| `Game` | 构建地图与物品、运行主循环、注册并分发命令 | `parser`、`player`、`handlers` | `Parser`、`Player`、`CommandHandler` |
+| `CommandHandler` | 命令处理的统一契约，每条命令一个实现 | 无 | `Command` |
 | `Parser` | 读取一行输入，切分词语，校验命令词，构造 `Command` | `commands`、`reader` | `CommandWords`、`Command` |
-| `CommandWords` | 提供合法命令词表，检验用户输入是否为命令 | `validCommands`（静态常量） | 无 |
+| `CommandWords` | 保存合法命令词，检验用户输入是否为命令 | `validCommands` | 无 |
 | `Command` | 承载一条命令的两个词，提供判定方法 | `commandWord`、`secondWord` | 无 |
-| `Room` | 保存房间描述与出口表，输出房间的长/短描述 | `description`、`exits` | `Room` |
+| `Player` | 保存玩家姓名、所在房间、随身物品与负重上限 | `name`、`currentRoom`、`items`、`maxWeight` | `Room`、`Item` |
+| `Room` | 保存房间描述、出口表与房内物品 | `description`、`exits`、`items` | `Room`（自关联）、`Item` |
+| `Item` | 保存物品名、描述与重量 | `name`、`description`、`weight` | 无 |
 
-从这张表能看出来，整个工程走的是单向的调用链，`Main` 把 `Game` 创建出来，`Game` 持有 `Parser` 和当前的 `Room`，`Parser` 再到 `CommandWords` 那里核对命令词合不合法，`Command` 只是作为数据在 `Parser` 和 `Game` 之间传递一下，`Room` 则由 `Game` 独占管理。依赖方向清楚，也没有出现循环依赖，这一点在模板工程里算是比较值得肯定的。
+从这张表能看出来，工程走的是单向的调用链，`Main` 把 `Game` 创建出来，`Game` 持有 `Parser`、`Player` 和一张命令分派表，`Parser` 到 `CommandWords` 那里核对命令词合不合法，`Command` 只作为数据在 `Parser` 与 `Game` 之间传递，`Player` 记住玩家在哪、带了什么，`Room` 存放出口与物品。依赖方向清楚，没有循环依赖，这是模板工程留下来的好底子。
+
+改造之后有两处结构变化值得说明。一是玩家的位置从 `Game` 移到了 `Player`，`Game` 不再保管任何游戏数据，只负责流程；二是命令分派不再是一串 `if`，而是 `handlers` 这张表，加命令只需注册一次，`processCommand()` 不需要改动。
 
 ### 2.4 命令执行链路
 
@@ -120,11 +181,13 @@ classDiagram
 | 步 | 位置 | 发生了什么 | 状态变化 |
 |---|---|---|---|
 | 1 | `Parser.getCommand()` | 输出提示符 `>` 和一个空格，用 `reader.nextLine()` 读取一行；另建 `Scanner` 切分该行，得到 `word1="go"`、`word2="east"` | 无 |
-| 2 | `CommandWords.isCommand("go")` | 遍历白名单 `{go, quit, help}`，命中返回 `true` | 无 |
+| 2 | `CommandWords.isCommand("go")` | 到词表里查 `go`，命中返回 `true` | 无 |
 | 3 | `Parser.getCommand()` | `new Command("go", "east")` 并返回 | 新建 `Command` 实例 |
-| 4 | `Game.processCommand()` | `isUnknown()` 返回 `false`；`commandWord.equals("go")` 命中，转入 `goRoom()` | 无 |
-| 5 | `Game.goRoom()` | `hasSecondWord()` 为 `true`，取 `direction="east"`；`currentRoom.getExit("east")` 返回剧场 | 局部变量 `nextRoom` 指向剧场 |
-| 6 | `Game.goRoom()` | `currentRoom` 改为剧场，打印 `getLongDescription()` | `Game.currentRoom` 变更 |
+| 4 | `Game.processCommand()` | `isUnknown()` 返回 `false`；拿 `commandWord` 去 `handlers` 取处理者，得到 `go` 那一条匿名实现 | 无 |
+| 5 | `Game.goRoom()` | `hasSecondWord()` 为 `true`，取 `direction="east"`；`player.getCurrentRoom().getExit("east")` 返回剧场 | 局部变量 `nextRoom` 指向剧场 |
+| 6 | `Game.goRoom()` | `player.setCurrentRoom(nextRoom)`，打印新房间的 `getLongDescription()` | `Player.currentRoom` 变更 |
+
+`take` 这类命令的链路比 `go` 长一层，多出物品归属的转移：`Room.getItem()` 取出、`Player.addItem()` 判断是否超重放入、`Room.removeItem()` 从房间删掉，三步顺序不能颠倒，先放背包再删房间，中途失败时物品仍在原地。
 
 ### 2.5 房间地图
 
@@ -132,7 +195,7 @@ classDiagram
 
 图中的方位和 `go` 命令的方向是一一对应的，`outside` 往东是 `theater`，往西是 `pub`，往南是 `lab`，从 `lab` 再往东才到 `office`，每个房间当前可用的出口都标在框里。
 
-整张地图一共五个房间、九条有向出口，`outside` 处在枢纽的位置上，`lab` 和 `office` 连成了一条支线，这些数据全都硬编码在 `Game.createRooms()` 里面。
+整张地图一共五个房间、九条有向出口，`outside` 处在枢纽的位置上，`lab` 和 `office` 连成了一条支线，这些数据全都硬编码在 `Game.createRooms()` 里面。房间里还摆了五件物品，`outside` 一张校园地图，`pub` 与 `office` 各一块魔法饼干，`lab` 一把钥匙和一台 800g 的旧服务器，最后这件刻意超过 500g 的负重上限，用来观察拾取被拒绝时的提示。`theater` 故意留空，用来验证空房间下 `look` 与 `items` 的输出。
 
 ### 2.6 设计缺陷分析
 
@@ -157,23 +220,23 @@ classDiagram
 ### 3.1 重构：命令分派改为可扩展结构
 
 - 问题：见 D1、D3，命令靠字符串比较来分派，每加一个新命令都得去动 `processCommand()`。
-- 方案：待补充，目前想到的方向有命令对象多态、拿 `Map<String, Command>` 把命令词映射到对应的处理者，或者把 `Command` 做成抽象类、由子类去实现 `execute()`。
-- 实现：待补充
-- 验证：待补充，新增命令时 `processCommand()` 不需要改动，就算达到目的。
+- 方案：比较过三条路线。一条是把 `Command` 改成抽象类、由 `GoCommand` 之类的子类实现 `execute()`，这最接近命令模式的教科书形态，代价是 `Parser` 必须知道该造哪个子类，还得再引入一层工厂，改动面直接压到刚标注完的两个类上；另一条是给每条命令写独立处理器类，好处是职责最单一，问题是处理器要调 `goRoom()`、`printHelp()` 这些私有方法，只能把 `Game` 的内部方法改成包级可见，等于扩大公开面。最后选的是映射表加函数式接口，把“选哪个处理者”交给 `Map`，把“怎么处理”留给已有的方法，改动集中在一个类里，并且顺手把 `void` 与 `boolean` 混用的返回值统一成了 `boolean`。
+- 实现：新增 `CommandHandler` 接口，只声明 `boolean execute(Command)`；`Game` 里维护 `Map<String, CommandHandler> handlers`，三条命令各写一个匿名内部类实现；`processCommand()` 从 21 行缩到 12 行，先判未知命令，再查表，查不到时按未知命令处理，查到就调 `execute()`。另有 `registerCommand()` 把命令词同时写进分派表和词表，两处只有一个写入点。
+- 验证：九条场景（`help`、`go` 四方向、`go` 无方向、未知命令、`quit now`、`quit`）的输入输出与重构前逐字比对，除 `help` 打印的命令词变多之外没有任何差异。最实质的验收在第四点：后来新增 `look`、`take`、`drop`、`items`、`eat` 五条命令时，`processCommand()` 一行都没有改。
 
 ### 3.2 扩充：引入 Player 类
 
-- 问题：`currentRoom` 一直由 `Game` 拿着，玩家的位置、随身带着的东西这些状态没有明确的归属。
-- 方案：待补充
-- 实现：待补充
-- 验证：待补充
+- 问题：`currentRoom` 一直由 `Game` 拿着，玩家的位置、随身带着的东西这些状态没有明确的归属，物件系统一旦动手，`Game` 会同时管地图、管流程、管背包。
+- 方案：把玩家的数据整体挪进 `Player`，包括姓名、所在房间、随身物品和负重上限，`Game` 只保留一个 `Player` 引用。这样位置与物品的归属都落在玩家身上，与“谁的背包归谁管”的直觉一致；`Game` 退回到流程控制与命令分发的角色。
+- 实现：`Player` 共十三个方法，位置的读写是 `getCurrentRoom()` 与 `setCurrentRoom()`，背包用 `Map<String, Item>` 按名查找，负重判断拆成两步：`canCarry()` 只算“加上这件会不会超”，`addItem()` 在其基础上真正放入并返回成功与否。`createRooms()` 改为返回起始房间，构造函数里用 `new Player("玩家", startRoom)` 创建玩家。
+- 验证：移动逻辑的行为没有变化，九条场景回归中所有 `go` 相关输出与原版一致；负重判断在 `take` 场景里验过，50g 的背包加 800g 的服务器被拒绝，提示里带当前总重与上限。
 
 ### 3.3 扩充：房间物件与拾取丢弃
 
-- 问题：房间目前只能被走过去，没法承载任何可以交互的内容。
-- 方案：待补充，大致要牵涉物品类、房间里的容器、`take` 和 `drop`、`items` 这几个命令，还有负重的上限。
-- 实现：待补充
-- 验证：待补充
+- 问题：房间目前只能被走过去，没法承载任何可以交互的内容，玩家除了移动没有别的事可做。
+- 方案：`Item` 只保留名字、描述、重量三个字段，重量用克做单位便于累加；房间与玩家各自持有一张按名字索引的物品表，同名物品只允许一件，代价是同名物品无法叠放多个，换来的是 `take` 与 `drop` 都能 O(1) 定位。负重上限定在 500g，魔法饼干吃掉后加 200g。命令侧新增五条：`look` 看房间，`take` 取，`drop` 放（`drop all` 一次放完），`items` 同时列房间与背包，`eat cookie` 提升上限。
+- 实现：`Room` 加六个方法支撑增删查，`getItemString()` 负责拼一行物品清单，空房间返回 `There is nothing here.`；`Game` 里五条命令各一个方法，`take` 的顺序是“查房间有 → 试放入背包 → 成功后从房间删除”，中途失败物品留在原地，不会凭空消失。地图上放了五件物品，其中机房那台 800g 的服务器故意超过上限，用来验证拒绝逻辑。
+- 验证：手工跑了一遍完整场景，覆盖取物、超重拒绝、放回全部、吃饼干提升上限后继续取物。物品守恒也核过，`take` 之后房间少一件、背包多一件，`drop` 之后正好相反，`items` 报出的两处总重与逐件相加一致。这段逻辑目前靠手工回归验证，对应的单元测试留到第四章补。
 
 ### 3.4 扩充：back 命令
 
@@ -184,7 +247,16 @@ classDiagram
 
 ### 3.5 其他可选改进
 
-待补充。
+按 README 与前面缺陷清单，还剩下这些没做，按代价从小到大排。
+
+| 改进 | 对应问题 | 说明 |
+|---|---|---|
+| 标准输入结束时崩溃 | 无 | `reader.nextLine()` 在输入流结束处抛 `NoSuchElementException`，改用 `hasNextLine()` 判断即可 |
+| 出口显示顺序固定 | D5 | 遍历 `exits.keySet()` 的顺序不可控，改成按方向数组输出 |
+| 双向出口自动生成 | 无 | `createRooms()` 里 9 条出口手写两遍，加 `connect(a, b, direction)` 可避免漏设反向 |
+| `Parser` 支持三个以上的词 | 无 | 现在最多取两个词，物品名带空格时会被截断 |
+| 输出与业务解耦 | D2 | 五处直接 `System.out`，抽一个输出接口就能换图形界面 |
+| 地图与物品外部化 | D4 | 现在全硬编码在 `createRooms()` 里，改成配置文件后不必重新编译 |
 
 ## 四、单元测试
 
@@ -192,7 +264,7 @@ classDiagram
 
 - 构建工具：待补充。
 - 测试框架：JUnit 5
-- 测试源码目录：`src/test/java/cn/edu/whut/sept/zuul/`
+- 测试源码目录：`test/cn/edu/whut/sept/zuul/`（与 `src` 平级，不放 `src/test/java`，否则会被当成主源码一起编译）
 
 ### 4.2 用例清单
 
@@ -200,11 +272,19 @@ classDiagram
 |---|---|---|---|
 | `Command` | 构造时仅给一个词 | `hasSecondWord()` 为 false | 待补充 |
 | `Command` | 命令词为 null | `isUnknown()` 为 true | 待补充 |
-| `CommandWords` | 传入白名单内词汇 | `isCommand()` 返回 true | 待补充 |
-| `CommandWords` | 传入白名单外词汇或 null | 返回 false，不抛异常 | 待补充 |
+| `CommandWords` | 传入已登记词汇 | `isCommand()` 返回 true | 待补充 |
+| `CommandWords` | 传入未登记词汇或 null | 返回 false，不抛异常 | 待补充 |
+| `CommandWords` | `addCommandWord()` 后新词可用，重复添加不产生重复项 | 新词 `isCommand()` 为 true，`showAll()` 只输出一次 | 待补充 |
 | `Room` | 设置出口后按方向取 | 返回对应房间 | 待补充 |
 | `Room` | 取不存在的方向 | 返回 null | 待补充 |
-| 扩充功能 | 待补充 | 待补充 | 待补充 |
+| `Room` | 放入物品后按名取走 | 取走后再查为 null，总重相应减少 | 待补充 |
+| `Room` | 空房间的物品清单 | 返回 `There is nothing here.` | 待补充 |
+| `Item` | 三个字段的读取与描述拼接 | 描述形如 `名字 (描述, 重量g)` | 待补充 |
+| `Player` | 背包未满时放入物品 | 返回 true，总重增加 | 待补充 |
+| `Player` | 放入会超过上限的物品 | 返回 false，背包与总重均不变 | 待补充 |
+| `Player` | 取走不存在的物品 | 返回 null，不抛异常 | 待补充 |
+| `Player` | 吃掉饼干后提升上限 | `getMaxWeight()` 增加 200 | 待补充 |
+| 命令分派 | 已注册命令与未注册命令各走一遍 | 前者执行对应方法，后者按未知命令提示 | 待补充 |
 
 ### 4.3 测试执行结果
 
@@ -226,7 +306,7 @@ Google 规范里有若干条款与模板既有的排版直接冲突，逐条比�
 |---|---|---|---|
 | 块缩进 | 每层增加 2 个空格 | 沿用模板的 4 个空格 | 改缩进会把六个源码文件整体重排，真正的标注工作反而被淹没 |
 | 左花括号 | K&R 风格，与语句同行 | 沿用模板的另起一行 | 与上一条同因 |
-| 常量字段名 | 全大写加下划线 | 保留 validCommands | 改名要同步修改三处引用，属于功能性改动，超出标注范围 |
+| 常量字段名 | 全部大写加下划线 | 不再构成冲突 | 命令词表改成了实例字段 `validCommands`，按非常量字段的小驼峰命名，符合规范 |
 | 变量声明 | 一次只声明一个变量 | 保留 createRooms 里的并列声明 | 与上一条同因 |
 | import 排序 | 组内按字典序，禁止通配符 | 采用，已把 Room 里的 HashMap 调到 Set 之前 | 不影响逻辑，改起来没有代价 |
 | 列限制 | 每行不超过 100 字符 | 采用，全部源码没有超宽行 | 写注释时就按这个宽度折行 |
@@ -271,15 +351,16 @@ super-linter 在 Java 上按 `JAVA_FILE_NAME` 指定的文件名到 `.github/lin
 
 ### 6.1 分支策略
 
-| 分支 | 用途 | 合并方式 |
+| 分支 | 用途 | 状态 |
 |---|---|---|
-| `master` | 稳定版本，始终可编译可运行 | — |
-| `feature/annotate` | Javadoc 标注与结构分析 | 合并请求 |
-| `feature/refactor-command` | 命令分派重构 | 合并请求 |
-| `feature/player` | Player 类扩充 | 合并请求 |
-| `feature/items` | 物件系统扩充 | 合并请求 |
-| `feature/back` | back 命令扩充 | 合并请求 |
-| `feature/test` | 单元测试与构建配置 | 合并请求 |
+| `master` | 稳定版本，始终可编译可运行 | 长期保留 |
+| `feature/annotate` | Javadoc 标注与结构分析 | 已合并（PR #1） |
+| `feature/refactor-command` | 命令分派重构与自定义检查规则 | 已合并（PR #2） |
+| `feature/play-items` | Player 类与物件系统 | 开发中 |
+| `feature/back` | back 命令扩充 | 未开始 |
+| `feature/test` | 单元测试与构建配置 | 未开始 |
+
+`feature/annotate` 与 `feature/refactor-command` 合并后分支本身仍留在仓库里，内容已经进了 `master`，删不删都不影响历史，保留它们是为了在分支列表里能直接看出两个阶段的边界。
 
 ### 6.2 提交规范
 
