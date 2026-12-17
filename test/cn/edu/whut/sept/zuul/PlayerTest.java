@@ -102,4 +102,35 @@ class PlayerTest
 
         assertTrue(player.hasItem("map"));
     }
+
+    /**
+     * 记下离开的房间之后，stepBack 回到该房间并清空记录。
+     */
+    @Test
+    void stepBackReturnsToRememberedRoom()
+    {
+        Room outside = new Room("outside");
+        Room theater = new Room("in a lecture theater");
+        Player player = new Player("玩家", theater);
+        player.rememberRoom(outside);
+
+        Room back = player.stepBack();
+
+        assertEquals(outside, back);
+        assertEquals(outside, player.getCurrentRoom());
+        assertEquals(0, player.getHistorySize());
+    }
+
+    /**
+     * 没有可回退的房间时 stepBack 返回 null，位置不变。
+     */
+    @Test
+    void stepBackWithoutHistoryReturnsNull()
+    {
+        Room outside = new Room("outside");
+        Player player = new Player("玩家", outside);
+
+        assertNull(player.stepBack());
+        assertEquals(outside, player.getCurrentRoom());
+    }
 }
