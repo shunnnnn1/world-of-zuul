@@ -121,6 +121,16 @@ public class Game
             }
         });
 
+        registerCommand("back", new CommandHandler()
+        {
+            @Override
+            public boolean execute(Command command)
+            {
+                goBack();
+                return false;
+            }
+        });
+
         registerCommand("quit", new CommandHandler()
         {
             @Override
@@ -274,6 +284,7 @@ public class Game
             System.out.println("There is no door!");
         }
         else {
+            player.rememberRoom(player.getCurrentRoom());
             player.setCurrentRoom(nextRoom);
             System.out.println(nextRoom.getLongDescription());
         }
@@ -419,6 +430,20 @@ public class Game
         player.increaseMaxWeight(200);
         System.out.println("You eat the cookie. You feel stronger.");
         System.out.println("Your carrying capacity is now " + player.getMaxWeight() + "g.");
+    }
+
+    /**
+     * 执行back指令，把玩家带回上一个房间.
+     * 连续使用可以逐层退到起点，退无可退时给出提示.
+     */
+    private void goBack()
+    {
+        Room previous = player.stepBack();
+        if(previous == null) {
+            System.out.println("You can't go back any further.");
+            return;
+        }
+        System.out.println(previous.getLongDescription());
     }
 
     /**

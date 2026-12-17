@@ -62,6 +62,7 @@ classDiagram
         -dropAllItems()
         -showItems()
         -eatCookie(Command)
+        -goBack()
         -quit(Command) boolean
     }
     class CommandHandler {
@@ -97,10 +98,14 @@ classDiagram
         -Room currentRoom
         -Map~String,Item~ items
         -int maxWeight
+        -Deque~Room~ history
         +Player(String, Room)
         +getName() String
         +getCurrentRoom() Room
         +setCurrentRoom(Room)
+        +rememberRoom(Room)
+        +stepBack() Room
+        +getHistorySize() int
         +getMaxWeight() int
         +increaseMaxWeight(int)
         +canCarry(Item) boolean
@@ -166,13 +171,13 @@ classDiagram
 | `Parser` | 读取一行输入，切分词语，校验命令词，构造 `Command` | `commands`、`reader` | `CommandWords`、`Command` |
 | `CommandWords` | 保存合法命令词，检验用户输入是否为命令 | `validCommands` | 无 |
 | `Command` | 承载一条命令的两个词，提供判定方法 | `commandWord`、`secondWord` | 无 |
-| `Player` | 保存玩家姓名、所在房间、随身物品与负重上限 | `name`、`currentRoom`、`items`、`maxWeight` | `Room`、`Item` |
+| `Player` | 保存玩家姓名、所在房间、随身物品、负重上限与走过的房间历史 | `name`、`currentRoom`、`items`、`maxWeight`、`history` | `Room`、`Item` |
 | `Room` | 保存房间描述、出口表与房内物品 | `description`、`exits`、`items` | `Room`（自关联）、`Item` |
 | `Item` | 保存物品名、描述与重量 | `name`、`description`、`weight` | 无 |
 
 从这张表能看出来，工程走的是单向的调用链，`Main` 把 `Game` 创建出来，`Game` 持有 `Parser`、`Player` 和一张命令分派表，`Parser` 到 `CommandWords` 那里核对命令词合不合法，`Command` 只作为数据在 `Parser` 与 `Game` 之间传递，`Player` 记住玩家在哪、带了什么，`Room` 存放出口与物品。依赖方向清楚，没有循环依赖，这是模板工程留下来的好底子。
 
-改造之后有两处结构变化值得说明。一是玩家的位置从 `Game` 移到了 `Player`，`Game` 不再保管任何游戏数据，只负责流程；二是命令分派不再是一串 `if`，而是 `handlers` 这张表，加命令只需注册一次，`processCommand()` 不需要改动。
+改造之后有两处结构变化值得说明。一是玩家的位置从 `Game` 移到了 `Player`，`Game` 不再保管任何游戏数据，只负责流程；二是命令分派从一串 `if` 换成了 `handlers` 这张表，加命令只需注册一次，`processCommand()` 不需要改动。
 
 ### 2.4 命令执行链路
 
@@ -240,10 +245,10 @@ classDiagram
 
 ### 3.4 扩充：back 命令
 
-- 问题：玩家只能往前走，走错了退不回来。
-- 方案：待补充，单步回退和逐层回退这两种做法得先权衡一下。
-- 实现：待补充
-- 验证：待补充
+- 问题：玩家只能往前走，走错了退不回来，而且没有线索显示自己是从哪条路来的。
+- 方案：README 的候选清单把回退分成两条，一条是“回上一个房间”，一条是”反复 back 逐层退回起点”。后一条是前一条的严格超集，多出来的代价只是一个栈，所以直接按逐层回退做。历史栈放在 `Player` 里而不是 `Game` 里，理由与位置状态一致：谁在走，谁记路。入栈时机选在移动成功之后，走错方向（`There is no door!`）不记历史，否则回退会退到一个根本没去过的房间。
+- 实现：`Player` 加一个 `Deque<Room>` 字段，`ArrayDeque` 实现，`rememberRoom()` 压栈、`stepBack()` 弹栈并改写当前位置，栈空时返回 null；`goRoom()` 在 `setCurrentRoom()` 之前多调一次 `rememberRoom()`；`Game` 注册 `back` 命令，`goBack()` 根据 `stepBack()` 的返回值决定是打印新房间还是提示 `You can't go back any further.`。
+- 验证：手工跑了一遍 `outside → lab → office → back → back → back`，两次回退依次落回机房与主入口，第三次给出提示且位置不变。单元测试补了五个用例，覆盖单步回退、逐层退到起点、起点再退、走错方向不污染历史、以及 `Player` 层面栈空返回 null，全部通过。
 
 ### 3.5 其他可选改进
 
@@ -272,7 +277,7 @@ classDiagram
 
 ### 4.2 用例清单
 
-共六个测试类二十八个用例，全部通过。
+共六个测试类三十三个用例，全部通过。
 
 | 测试类 | 用例 | 验证点 | 结果 |
 |---|---|---|---|
@@ -304,6 +309,11 @@ classDiagram
 | `GameTest` | `helpListsAllRegisteredCommands` | `help` 列出分派表里的全部命令词 | 通过 |
 | `GameTest` | `takeMovesItemFromRoomToPlayer` | `take map` 后 `items` 显示 50g 负重 | 通过 |
 | `GameTest` | `overweightItemIsRefusedWithCurrentLoad` | 拾取 800g 服务器被拒，提示当前负重 | 通过 |
+| `PlayerTest` | `stepBackReturnsToRememberedRoom` | 记下离开的房间后 `stepBack` 回到该房间并清空记录 | 通过 |
+| `PlayerTest` | `stepBackWithoutHistoryReturnsNull` | 无历史时 `stepBack` 返回 null，位置不变 | 通过 |
+| `GameTest` | `backReturnsToPreviousRoom` | `go east` 后 `back` 回到起点 | 通过 |
+| `GameTest` | `repeatedBackWalksAllTheWayToStart` | 连续 `back` 逐层退回起点，再退给出提示 | 通过 |
+| `GameTest` | `failedMoveDoesNotEnterHistory` | 走错方向不记历史，`back` 仍回到真正的上一站 | 通过 |
 
 `GameTest` 的断言方式是重定向 `System.out` 收集输出，再对关键文本做 `contains` 判断。这样做的好处是不用为测试新增任何访问器；代价是输出文案一改，用例就要跟着改。
 
@@ -313,15 +323,15 @@ classDiagram
 
 | 测试类 | 用例数 | 失败 | 错误 | 跳过 | 耗时 |
 |---|---|---|---|---|---|
-| `CommandTest` | 3 | 0 | 0 | 0 | 0.024s |
-| `CommandWordsTest` | 4 | 0 | 0 | 0 | 0.007s |
-| `ItemTest` | 2 | 0 | 0 | 0 | 0.001s |
-| `RoomTest` | 6 | 0 | 0 | 0 | 0.002s |
-| `PlayerTest` | 6 | 0 | 0 | 0 | 0.004s |
-| `GameTest` | 7 | 0 | 0 | 0 | 0.029s |
-| 合计 | 28 | 0 | 0 | 0 | — |
+| `CommandTest` | 3 | 0 | 0 | 0 | 0.027s |
+| `CommandWordsTest` | 4 | 0 | 0 | 0 | 0.009s |
+| `ItemTest` | 2 | 0 | 0 | 0 | 0.002s |
+| `RoomTest` | 6 | 0 | 0 | 0 | 0.003s |
+| `PlayerTest` | 8 | 0 | 0 | 0 | 0.005s |
+| `GameTest` | 10 | 0 | 0 | 0 | 0.037s |
+| 合计 | 33 | 0 | 0 | 0 | — |
 
-第一次跑时 `PlayerTest.increasedCapacityAllowsHeavierLoad` 失败，原因是用例本身算错了数：上限 500 加 200 得 700，装不下 50+800 的 850，测试断言写成了「应当能装下」。把增量改成 400 后通过，产品代码没有改动。
+第一次跑时 `PlayerTest.increasedCapacityAllowsHeavierLoad` 失败，原因是用例本身算错了数：上限 500 加 200 得 700，装不下 50+800 的 850，测试断言写成了“应当能装下”。把增量改成 400 后通过，产品代码没有改动。
 
 ## 五、编码规范与注释
 
@@ -368,7 +378,7 @@ Google 规范里有若干条款与模板既有的排版直接冲突，逐条比�
 
 其中行宽与变量声明两条指向的是模板原始代码本身，`LineLength` 报在 `printWelcome()` 那条 88 字符的语句上，`MultipleVariableDeclarations` 报在 `createRooms()` 并列声明五个 Room 的那一行。也就是说，老师提供的样例代码拿同一套规则检查同样会报错。
 
-按 Sun 规范改到全绿，意味着把六个源文件的括号、参数、空格全部重排，与标注任务的目标相反。最终没有动样例代码，而是给项目配置了一套自定义规则，做法见 5.4。补上两处 `@param` 并调整规则后重新推送（`97dc6f1`），检查通过。
+按 Sun 规范改到全绿，意味着把六个源文件的括号、参数、空格全部重排，与标注任务的目标相反。最终没有动样例代码，改为给项目配置了一套自定义规则，做法见 5.4。补上两处 `@param` 并调整规则后重新推送（`97dc6f1`），检查通过。
 
 ### 5.4 自定义检查规则
 
@@ -390,7 +400,7 @@ super-linter 在 Java 上按 `JAVA_FILE_NAME` 指定的文件名到 `.github/lin
 | `feature/annotate` | Javadoc 标注与结构分析 | 已合并（PR #1） |
 | `feature/refactor-command` | 命令分派重构与自定义检查规则 | 已合并（PR #2） |
 | `feature/play-items` | Player 类与物件系统 | 已合并（PR #3） |
-| `feature/back` | back 命令扩充 | 未开始 |
+| `feature/back` | back 命令扩充 | 开发中 |
 | `feature/test` | 单元测试与构建配置 | 未开始 |
 
 `feature/annotate` 与 `feature/refactor-command` 合并后分支本身仍留在仓库里，内容已经进了 `master`，删不删都不影响历史，保留它们是为了在分支列表里能直接看出两个阶段的边界。`feature/play-items` 在合并后按合并请求页面的提示删掉了远端分支，提交都在 `master` 上，不受影响。

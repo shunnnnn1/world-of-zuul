@@ -124,6 +124,61 @@ class GameTest
         assertTrue(output.contains("drop"));
         assertTrue(output.contains("items"));
         assertTrue(output.contains("eat"));
+        assertTrue(output.contains("back"));
+    }
+
+    /**
+     * go east 之后再 back，应当回到起点。
+     */
+    @Test
+    void backReturnsToPreviousRoom()
+    {
+        Game game = new Game();
+
+        game.processCommand(new Command("go", "east"));
+        game.processCommand(new Command("back", null));
+        game.processCommand(new Command("look", null));
+
+        String output = transcript();
+        assertTrue(output.contains("You are outside the main entrance of the university."));
+    }
+
+    /**
+     * 连续 back 能逐层退回起点，退到起点之后继续 back 给出提示。
+     */
+    @Test
+    void repeatedBackWalksAllTheWayToStart()
+    {
+        Game game = new Game();
+
+        game.processCommand(new Command("go", "south"));
+        game.processCommand(new Command("go", "east"));
+        game.processCommand(new Command("back", null));
+        game.processCommand(new Command("back", null));
+        game.processCommand(new Command("back", null));
+
+        String output = transcript();
+        assertTrue(output.contains("You are in a computing lab."));
+        assertTrue(output.contains("You are outside the main entrance of the university."));
+        assertTrue(output.contains("You can't go back any further."));
+    }
+
+    /**
+     * 走错门时（方向没有出口）不应当记入历史，back 仍回到真正的上一站。
+     */
+    @Test
+    void failedMoveDoesNotEnterHistory()
+    {
+        Game game = new Game();
+
+        game.processCommand(new Command("go", "east"));
+        game.processCommand(new Command("go", "north"));
+        game.processCommand(new Command("back", null));
+        game.processCommand(new Command("look", null));
+
+        String output = transcript();
+        assertTrue(output.contains("There is no door!"));
+        assertTrue(output.contains("You are outside the main entrance of the university."));
     }
 
     /**
