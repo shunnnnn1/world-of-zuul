@@ -1,11 +1,14 @@
 package cn.edu.whut.sept.zuul;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.Map;
 
 /**
  * 该类是“World-of-Zuul”应用程序中的玩家。
- * 玩家保存自己的名字、当前所在的房间、随身携带的物品，以及负重上限。
+ * 玩家保存自己的名字、当前所在的房间、随身携带的物品、负重上限，
+ * 以及走过的房间序列，后者供 back 命令逐层回退。
  * 位置状态从 Game 移到这里之后，Game 只负责流程控制，不再保管玩家的数据。
  *
  * @author  程子顺
@@ -40,6 +43,12 @@ public class Player
     private int maxWeight;
 
     /**
+     * 走过的房间栈，栈顶是最近离开的那一个。
+     * 玩家每移动一次压入旧房间，back 时弹出并返回，重复使用可逐层退到起点。
+     */
+    private final Deque<Room> history;
+
+    /**
      * 创建一个玩家，放在指定的房间里。
      * @param name 玩家名
      * @param currentRoom 玩家初始所在的房间
@@ -50,6 +59,7 @@ public class Player
         this.currentRoom = currentRoom;
         this.items = new HashMap<>();
         this.maxWeight = DEFAULT_MAX_WEIGHT;
+        this.history = new ArrayDeque<>();
     }
 
     /**
@@ -77,6 +87,39 @@ public class Player
     public void setCurrentRoom(Room room)
     {
         this.currentRoom = room;
+    }
+
+    /**
+     * 记下刚刚离开的房间，供 back 命令回退。
+     * 只在移动成功之后调用，移动失败时不应记入历史。
+     * @param room 玩家离开的房间
+     */
+    public void rememberRoom(Room room)
+    {
+        history.push(room);
+    }
+
+    /**
+     * 回退到上一个房间。
+     * 已经退到起点、历史栈为空时返回 null，当前位置不变。
+     * @return 回退到的房间，退无可退时为 null
+     */
+    public Room stepBack()
+    {
+        if(history.isEmpty()) {
+            return null;
+        }
+        currentRoom = history.pop();
+        return currentRoom;
+    }
+
+    /**
+     * 查询历史栈的深度，供测试断言与调试使用。
+     * @return 还能回退几步
+     */
+    public int getHistorySize()
+    {
+        return history.size();
     }
 
     /**
