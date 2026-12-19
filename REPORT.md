@@ -47,6 +47,8 @@ classDiagram
     class Game {
         -Parser parser
         -Player player
+        -List~Room~ rooms
+        -Random random
         -Map~String,CommandHandler~ handlers
         +Game()
         -createRooms() Room
@@ -56,6 +58,7 @@ classDiagram
         -processCommand(Command) boolean
         -printHelp()
         -goRoom(Command)
+        -teleport()
         -look()
         -takeItem(Command)
         -dropItem(Command)
@@ -120,7 +123,10 @@ classDiagram
         -String description
         -HashMap~String,Room~ exits
         -Map~String,Item~ items
+        -boolean transfer
         +Room(String)
+        +Room(String, boolean)
+        +isTransfer() boolean
         +setExit(String, Room)
         +getShortDescription() String
         +getLongDescription() String
@@ -166,13 +172,13 @@ classDiagram
 | 类 | 职责 | 持有的状态 | 协作对象 |
 |---|---|---|---|
 | `Main` | 程序入口，创建 `Game` 并启动 | 无 | `Game` |
-| `Game` | 构建地图与物品、运行主循环、注册并分发命令 | `parser`、`player`、`handlers` | `Parser`、`Player`、`CommandHandler` |
+| `Game` | 构建地图与物品、运行主循环、注册并分发命令、处理传送 | `parser`、`player`、`rooms`、`random`、`handlers` | `Parser`、`Player`、`CommandHandler` |
 | `CommandHandler` | 命令处理的统一契约，每条命令一个实现 | 无 | `Command` |
 | `Parser` | 读取一行输入，切分词语，校验命令词，构造 `Command` | `commands`、`reader` | `CommandWords`、`Command` |
 | `CommandWords` | 保存合法命令词，检验用户输入是否为命令 | `validCommands` | 无 |
 | `Command` | 承载一条命令的两个词，提供判定方法 | `commandWord`、`secondWord` | 无 |
 | `Player` | 保存玩家姓名、所在房间、随身物品、负重上限与走过的房间历史 | `name`、`currentRoom`、`items`、`maxWeight`、`history` | `Room`、`Item` |
-| `Room` | 保存房间描述、出口表与房内物品 | `description`、`exits`、`items` | `Room`（自关联）、`Item` |
+| `Room` | 保存房间描述、出口表、房内物品与传输标记 | `description`、`exits`、`items`、`transfer` | `Room`（自关联）、`Item` |
 | `Item` | 保存物品名、描述与重量 | `name`、`description`、`weight` | 无 |
 
 从这张表能看出来，工程走的是单向的调用链，`Main` 把 `Game` 创建出来，`Game` 持有 `Parser`、`Player` 和一张命令分派表，`Parser` 到 `CommandWords` 那里核对命令词合不合法，`Command` 只作为数据在 `Parser` 与 `Game` 之间传递，`Player` 记住玩家在哪、带了什么，`Room` 存放出口与物品。依赖方向清楚，没有循环依赖，这是模板工程留下来的好底子。
@@ -198,9 +204,11 @@ classDiagram
 
 ![房间方位图](docs/room-map.svg)
 
-图中的方位和 `go` 命令的方向是一一对应的，`outside` 往东是 `theater`，往西是 `pub`，往南是 `lab`，从 `lab` 再往东才到 `office`，每个房间当前可用的出口都标在框里。
+图中的方位和 `go` 命令的方向是一一对应的，`outside` 往东是 `theater`，往西是 `pub`，往南是 `lab`，从 `lab` 再往东才到 `office`，往北则是 `portal`，每个房间当前可用的出口都标在框里。
 
-整张地图一共五个房间、九条有向出口，`outside` 处在枢纽的位置上，`lab` 和 `office` 连成了一条支线，这些数据全都硬编码在 `Game.createRooms()` 里面。房间里还摆了五件物品，`outside` 一张校园地图，`pub` 与 `office` 各一块魔法饼干，`lab` 一把钥匙和一台 800g 的旧服务器，最后这件刻意超过 500g 的负重上限，用来观察拾取被拒绝时的提示。`theater` 故意留空，用来验证空房间下 `look` 与 `items` 的输出。
+整张地图一共六个房间、十一条有向出口，`outside` 处在枢纽的位置上，`lab` 和 `office` 连成了一条支线，`portal` 挂在 `outside` 北侧。这些数据全都硬编码在 `Game.createRooms()` 里面。房间里的物品有四件固定，`outside` 一张校园地图，`lab` 一把钥匙和一台 800g 的旧服务器，最后这件刻意超过 500g 的负重上限，用来观察拾取被拒绝时的提示；另有一块魔法饼干每局随机放在 `theater`、`pub`、`lab`、`office` 四个房间之一，对应任务要求里的“随机增加一个 magic cookie”。
+
+`portal` 是带传输功能的房间，玩家从 `outside` 往北踏进去就会被随机送走，站不到它里面，所以图上它只标了回到 `outside` 的 south 出口。
 
 ### 2.6 设计缺陷分析
 
@@ -240,17 +248,24 @@ classDiagram
 
 - 问题：房间目前只能被走过去，没法承载任何可以交互的内容，玩家除了移动没有别的事可做。
 - 方案：`Item` 只保留名字、描述、重量三个字段，重量用克做单位便于累加；房间与玩家各自持有一张按名字索引的物品表，同名物品只允许一件，代价是同名物品无法叠放多个，换来的是 `take` 与 `drop` 都能 O(1) 定位。负重上限定在 500g，魔法饼干吃掉后加 200g。命令侧新增五条：`look` 看房间，`take` 取，`drop` 放（`drop all` 一次放完），`items` 同时列房间与背包，`eat cookie` 提升上限。
-- 实现：`Room` 加六个方法支撑增删查，`getItemString()` 负责拼一行物品清单，空房间返回 `There is nothing here.`；`Game` 里五条命令各一个方法，`take` 的顺序是“查房间有 → 试放入背包 → 成功后从房间删除”，中途失败物品留在原地，不会凭空消失。地图上放了五件物品，其中机房那台 800g 的服务器故意超过上限，用来验证拒绝逻辑。
-- 验证：手工跑了一遍完整场景，覆盖取物、超重拒绝、放回全部、吃饼干提升上限后继续取物。物品守恒也核过，`take` 之后房间少一件、背包多一件，`drop` 之后正好相反，`items` 报出的两处总重与逐件相加一致。这段逻辑目前靠手工回归验证，对应的单元测试留到第四章补。
+- 实现：`Room` 加六个方法支撑增删查，`getItemString()` 负责拼一行物品清单，空房间返回 `There is nothing here.`；`Game` 里五条命令各一个方法，`take` 的顺序是“查房间有 → 试放入背包 → 成功后从房间删除”，中途失败物品留在原地，不会凭空消失。地图上放了四件固定物品，其中机房那台 800g 的服务器故意超过上限，用来验证拒绝逻辑；魔法饼干每局在 `theater`、`pub`、`lab`、`office` 四个房间里随机挑一间放一块，这一条在 3.5 里一并改的。
+- 验证：手工跑了一遍完整场景，覆盖取物、超重拒绝、放回全部、吃饼干提升上限后继续取物。物品守恒也核过，`take` 之后房间少一件、背包多一件，`drop` 之后正好相反，`items` 报出的两处总重与逐件相加一致。对应单元测试见第四章 4.2 里 `GameTest` 的 `takeMovesItemFromRoomToPlayer` 与 `overweightItemIsRefusedWithCurrentLoad` 两条。
 
 ### 3.4 扩充：back 命令
 
 - 问题：玩家只能往前走，走错了退不回来，而且没有线索显示自己是从哪条路来的。
-- 方案：README 的候选清单把回退分成两条，一条是“回上一个房间”，一条是”反复 back 逐层退回起点”。后一条是前一条的严格超集，多出来的代价只是一个栈，所以直接按逐层回退做。历史栈放在 `Player` 里而不是 `Game` 里，理由与位置状态一致：谁在走，谁记路。入栈时机选在移动成功之后，走错方向（`There is no door!`）不记历史，否则回退会退到一个根本没去过的房间。
+- 方案：README 的候选清单把回退分成两条，一条是“回上一个房间”，一条是“反复 back 逐层退回起点”。后一条是前一条的严格超集，多出来的代价只是一个栈，所以直接按逐层回退做。历史栈放在 `Player` 里而不是 `Game` 里，理由与位置状态一致：谁在走，谁记路。入栈时机选在移动成功之后，走错方向（`There is no door!`）不记历史，否则回退会退到一个根本没去过的房间。
 - 实现：`Player` 加一个 `Deque<Room>` 字段，`ArrayDeque` 实现，`rememberRoom()` 压栈、`stepBack()` 弹栈并改写当前位置，栈空时返回 null；`goRoom()` 在 `setCurrentRoom()` 之前多调一次 `rememberRoom()`；`Game` 注册 `back` 命令，`goBack()` 根据 `stepBack()` 的返回值决定是打印新房间还是提示 `You can't go back any further.`。
 - 验证：手工跑了一遍 `outside → lab → office → back → back → back`，两次回退依次落回机房与主入口，第三次给出提示且位置不变。单元测试补了五个用例，覆盖单步回退、逐层退到起点、起点再退、走错方向不污染历史、以及 `Player` 层面栈空返回 null，全部通过。
 
-### 3.5 其他可选改进
+### 3.5 扩充：传输房间
+
+- 问题：地图只有房间与出口，走法完全可预测，没有任何意外，探索的动力不足。
+- 方案：给 `Room` 加一个布尔标记表示这间房有没有传输功能，不新开子类。传输房间除了“进去就被送走”之外和普通房间没有区别，为它单开一个类要牵动构造、类图和调用方，收益不成比例。目的地从除传输房间与刚离开的房间之外的所有房间里随机挑：排除传输房间是避免传完仍站在原地，排除刚离开的房间是避免传回原地、看起来像什么都没发生。同一批改动里把魔法饼干从固定两处改成每局随机放一间，补上 3.3 留下的偏差。
+- 实现：`Room` 增加 `transfer` 字段与重载构造函数 `Room(String, boolean)`，新增 `isTransfer()`；`createRooms()` 多建一个 `portal` 房间，挂在 `outside` 的 north 出口上，六个房间同时收进 `List<Room> rooms`；`goRoom()` 判断 `nextRoom.isTransfer()`，是就走 `teleport()`，打印提示语后随机挑目的地。`teleport()` 沿用 `goRoom()` 已经压入的那条历史，所以传送之后 `back` 回到的是进传输房间之前的房间，不是 `portal` 本身。
+- 验证：手工跑 `go north` 三次，三次落在不同房间，输出都以 `A strange force sweeps you away...` 开头，从未停在 `portal`，`back` 能回到 `outside`。单元测试补三个用例：传输标记存取、进入即传送且不停留、传送后 `back` 回原处，全部通过。随机性没有写成断言，目的地本来就随机，断言具体房间等于给测试埋雷，分布靠多次手工运行确认。
+
+### 3.6 其他可选改进
 
 按 README 与前面缺陷清单，还剩下这些没做，按代价从小到大排。
 
@@ -258,7 +273,7 @@ classDiagram
 |---|---|---|
 | 标准输入结束时崩溃 | 无 | `reader.nextLine()` 在输入流结束处抛 `NoSuchElementException`，改用 `hasNextLine()` 判断即可 |
 | 出口显示顺序固定 | D5 | 遍历 `exits.keySet()` 的顺序不可控，改成按方向数组输出 |
-| 双向出口自动生成 | 无 | `createRooms()` 里 9 条出口手写两遍，加 `connect(a, b, direction)` 可避免漏设反向 |
+| 双向出口自动生成 | 无 | `createRooms()` 里 11 条出口手写两遍，加 `connect(a, b, direction)` 可避免漏设反向 |
 | `Parser` 支持三个以上的词 | 无 | 现在最多取两个词，物品名带空格时会被截断 |
 | 输出与业务解耦 | D2 | 五处直接 `System.out`，抽一个输出接口就能换图形界面 |
 | 地图与物品外部化 | D4 | 现在全硬编码在 `createRooms()` 里，改成配置文件后不必重新编译 |
@@ -277,7 +292,7 @@ classDiagram
 
 ### 4.2 用例清单
 
-共六个测试类三十三个用例，全部通过。
+共六个测试类三十六个用例，全部通过。
 
 | 测试类 | 用例 | 验证点 | 结果 |
 |---|---|---|---|
@@ -314,6 +329,9 @@ classDiagram
 | `GameTest` | `backReturnsToPreviousRoom` | `go east` 后 `back` 回到起点 | 通过 |
 | `GameTest` | `repeatedBackWalksAllTheWayToStart` | 连续 `back` 逐层退回起点，再退给出提示 | 通过 |
 | `GameTest` | `failedMoveDoesNotEnterHistory` | 走错方向不记历史，`back` 仍回到真正的上一站 | 通过 |
+| `RoomTest` | `transferFlagIsStored` | 默认房间不带传输功能，显式指定为 true 的才是 | 通过 |
+| `GameTest` | `enteringPortalTeleportsAway` | 进入传输房间被随机送走，输出提示语且不停留 | 通过 |
+| `GameTest` | `backAfterTeleportReturnsToOrigin` | 传送后 `back` 回到进入前的房间 | 通过 |
 
 `GameTest` 的断言方式是重定向 `System.out` 收集输出，再对关键文本做 `contains` 判断。这样做的好处是不用为测试新增任何访问器；代价是输出文案一改，用例就要跟着改。
 
@@ -324,12 +342,12 @@ classDiagram
 | 测试类 | 用例数 | 失败 | 错误 | 跳过 | 耗时 |
 |---|---|---|---|---|---|
 | `CommandTest` | 3 | 0 | 0 | 0 | 0.027s |
-| `CommandWordsTest` | 4 | 0 | 0 | 0 | 0.009s |
-| `ItemTest` | 2 | 0 | 0 | 0 | 0.002s |
-| `RoomTest` | 6 | 0 | 0 | 0 | 0.003s |
-| `PlayerTest` | 8 | 0 | 0 | 0 | 0.005s |
-| `GameTest` | 10 | 0 | 0 | 0 | 0.037s |
-| 合计 | 33 | 0 | 0 | 0 | — |
+| `CommandWordsTest` | 4 | 0 | 0 | 0 | 0.003s |
+| `ItemTest` | 2 | 0 | 0 | 0 | 0.001s |
+| `RoomTest` | 7 | 0 | 0 | 0 | 0.004s |
+| `PlayerTest` | 8 | 0 | 0 | 0 | 0.006s |
+| `GameTest` | 12 | 0 | 0 | 0 | 0.031s |
+| 合计 | 36 | 0 | 0 | 0 | — |
 
 第一次跑时 `PlayerTest.increasedCapacityAllowsHeavierLoad` 失败，原因是用例本身算错了数：上限 500 加 200 得 700，装不下 50+800 的 850，测试断言写成了“应当能装下”。把增量改成 400 后通过，产品代码没有改动。
 
@@ -400,8 +418,9 @@ super-linter 在 Java 上按 `JAVA_FILE_NAME` 指定的文件名到 `.github/lin
 | `feature/annotate` | Javadoc 标注与结构分析 | 已合并（PR #1） |
 | `feature/refactor-command` | 命令分派重构与自定义检查规则 | 已合并（PR #2） |
 | `feature/play-items` | Player 类与物件系统 | 已合并（PR #3） |
-| `feature/back` | back 命令扩充 | 开发中 |
-| `feature/test` | 单元测试与构建配置 | 未开始 |
+| `feature/back` | back 命令扩充 | 已合并（PR #5） |
+| `feature/test` | 单元测试与构建配置 | 已合并（PR #4） |
+| `feature/teleport` | 传输房间与随机放置魔法饼干 | 开发中 |
 
 `feature/annotate` 与 `feature/refactor-command` 合并后分支本身仍留在仓库里，内容已经进了 `master`，删不删都不影响历史，保留它们是为了在分支列表里能直接看出两个阶段的边界。`feature/play-items` 在合并后按合并请求页面的提示删掉了远端分支，提交都在 `master` 上，不受影响。
 
