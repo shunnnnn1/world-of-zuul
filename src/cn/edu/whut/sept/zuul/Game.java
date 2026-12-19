@@ -1,7 +1,10 @@
 package cn.edu.whut.sept.zuul;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Random;
 
 /**
  * 该类是“World-of-Zuul”应用程序的主类。
@@ -24,15 +27,22 @@ public class Game
     private Parser parser;
 
     /**
-     * 玩家当前所在的房间。
-     * 玩家移动时由 goRoom() 改写这个引用，玩家的位置状态目前由本类直接持有，
-     * 没有独立的玩家对象。
-     */
-    /**
      * 玩家对象，保存玩家当前所在的房间与随身物品。
      * 位置状态从本类移到 Player 之后，Game 只负责流程控制。
      */
     private Player player;
+
+    /**
+     * 全部房间，供传输房间随机挑选目的地。
+     * 建图时由 createRooms() 填入，顺序与房间创建顺序一致。
+     */
+    private final List<Room> rooms;
+
+    /**
+     * 随机源，传输房间挑目的地与魔法饼干挑房间都用它。
+     * 单独成字段便于测试时用固定种子替换。
+     */
+    private Random random;
 
     /**
      * 命令分派表，键是命令词，值是该命令对应的处理者。
@@ -45,6 +55,9 @@ public class Game
      */
     public Game()
     {
+        rooms = new ArrayList<>();
+        random = new Random();
+
         Room startRoom = createRooms();
         parser = new Parser();
         player = new Player("玩家", startRoom);
@@ -155,11 +168,13 @@ public class Game
 
     /**
      * 创建所有房间对象、放置物品并连接出口用以构建迷宫.
+     * 地图上除了五个普通房间，还有一间带传输功能的房间，从主入口往北进去，
+     * 玩家一踏入就会被随机送到别处。
      * @return 游戏的起始房间，玩家从这里出发
      */
     private Room createRooms()
     {
-        Room outside, theater, pub, lab, office;
+        Room outside, theater, pub, lab, office, portal;
 
         // create the rooms
         outside = new Room("outside the main entrance of the university");
@@ -167,11 +182,20 @@ public class Game
         pub = new Room("in the campus pub");
         lab = new Room("in a computing lab");
         office = new Room("in the computing admin office");
+        portal = new Room("in a room of swirling mist", true);
+
+        rooms.add(outside);
+        rooms.add(theater);
+        rooms.add(pub);
+        rooms.add(lab);
+        rooms.add(office);
+        rooms.add(portal);
 
         // initialise room exits
         outside.setExit("east", theater);
         outside.setExit("south", lab);
         outside.setExit("west", pub);
+        outside.setExit("north", portal);
 
         theater.setExit("west", outside);
 
@@ -182,12 +206,17 @@ public class Game
 
         office.setExit("west", lab);
 
+        portal.setExit("south", outside);
+
         // put items into the rooms
         outside.addItem(new Item("map", "a campus map", 50));
-        pub.addItem(new Item("cookie", "a magic cookie", 100));
         lab.addItem(new Item("key", "a small brass key", 30));
         lab.addItem(new Item("server", "an old server", 800));
-        office.addItem(new Item("cookie", "a magic cookie", 100));
+
+        // the magic cookie appears in one random room each game
+        Room[] cookieRooms = {theater, pub, lab, office};
+        cookieRooms[random.nextInt(cookieRooms.length)]
+                .addItem(new Item("cookie", "a magic cookie", 100));
 
         return outside;
     }
@@ -285,9 +314,31 @@ public class Game
         }
         else {
             player.rememberRoom(player.getCurrentRoom());
-            player.setCurrentRoom(nextRoom);
-            System.out.println(nextRoom.getLongDescription());
+            if(nextRoom.isTransfer()) {
+                teleport();
+            }
+            else {
+                player.setCurrentRoom(nextRoom);
+                System.out.println(nextRoom.getLongDescription());
+            }
         }
+    }
+
+    /**
+     * 把玩家随机传送到一个普通房间.
+     * 目的地从除传输房间与刚离开的房间之外的全部房间里挑，
+     * 避免传回原地，也避免玩家停在传输房间里。
+     */
+    private void teleport()
+    {
+        System.out.println("A strange force sweeps you away...");
+
+        List<Room> candidates = new ArrayList<>(rooms);
+        candidates.removeIf(room -> room.isTransfer() || room == player.getCurrentRoom());
+        Room destination = candidates.get(random.nextInt(candidates.size()));
+
+        player.setCurrentRoom(destination);
+        System.out.println(destination.getLongDescription());
     }
 
     /**

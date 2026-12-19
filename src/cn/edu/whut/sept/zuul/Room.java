@@ -37,15 +37,41 @@ public class Room
     private Map<String, Item> items;
 
     /**
-     * 创建一个房间，并为它初始化一张空的出口表。
+     * 是否是具有传输功能的房间。玩家一旦进入，就会被随机传送到别的房间，
+     * 因此玩家实际上不会停在这里。
+     */
+    private final boolean transfer;
+
+    /**
+     * 创建一个普通房间，并为它初始化一张空的出口表。
      * 房间里的物品另行添加，初始为空。
      * @param description 房间的描述短语，应当是能直接接在 You are 后面的一句话片段
      */
     public Room(String description)
     {
+        this(description, false);
+    }
+
+    /**
+     * 创建一个房间，可以指定它是否具有传输功能。
+     * @param description 房间的描述短语
+     * @param transfer 为 true 时玩家进入即被随机传送
+     */
+    public Room(String description, boolean transfer)
+    {
         this.description = description;
-        exits = new HashMap<>();
-        items = new HashMap<>();
+        this.exits = new HashMap<>();
+        this.items = new HashMap<>();
+        this.transfer = transfer;
+    }
+
+    /**
+     * 判断这个房间是否具有传输功能。
+     * @return 具有传输功能时返回 true
+     */
+    public boolean isTransfer()
+    {
+        return transfer;
     }
 
     /**
