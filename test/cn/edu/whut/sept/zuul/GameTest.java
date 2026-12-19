@@ -164,7 +164,37 @@ class GameTest
     }
 
     /**
-     * 走错门时（方向没有出口）不应当记入历史，back 仍回到真正的上一站。
+     * 走进传输房间会被随机送走，输出提示语，且不会停在传输房间本身。
+     */
+    @Test
+    void enteringPortalTeleportsAway()
+    {
+        Game game = new Game();
+
+        game.processCommand(new Command("go", "north"));
+
+        String output = transcript();
+        assertTrue(output.contains("A strange force sweeps you away..."));
+        assertFalse(output.contains("swirling mist"));
+    }
+
+    /**
+     * 被传送之后 back，回到进入传输房间之前的房间。
+     */
+    @Test
+    void backAfterTeleportReturnsToOrigin()
+    {
+        Game game = new Game();
+
+        game.processCommand(new Command("go", "north"));
+        game.processCommand(new Command("back", null));
+        game.processCommand(new Command("look", null));
+
+        assertTrue(transcript().contains("You are outside the main entrance of the university."));
+    }
+
+    /**
+     * 失败移动不应当进入历史，back 仍回到真正的上一站。
      */
     @Test
     void failedMoveDoesNotEnterHistory()

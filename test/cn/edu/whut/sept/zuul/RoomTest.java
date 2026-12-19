@@ -83,6 +83,19 @@ class RoomTest
     }
 
     /**
+     * 默认创建的房间不带传输功能，显式指定为 true 的才是传输房间。
+     */
+    @Test
+    void transferFlagIsStored()
+    {
+        Room ordinary = new Room("outside");
+        Room portal = new Room("in a room of swirling mist", true);
+
+        assertFalse(ordinary.isTransfer());
+        assertTrue(portal.isTransfer());
+    }
+
+    /**
      * 取回的物品表是副本，清空它不会影响房间。
      */
     @Test
