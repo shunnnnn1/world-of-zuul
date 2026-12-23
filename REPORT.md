@@ -70,6 +70,9 @@ classDiagram
     }
     class GuiMain {
         +main(String[] args)
+        -configureLookAndFeel()
+        -configureGlobalFont()
+        -chooseChineseFontFamily() String
     }
     class Game {
         -GameOutput output
@@ -116,18 +119,45 @@ classDiagram
         -Game game
         -JTextArea outputArea
         -JTextField inputField
+        -JLabel roomHintLabel
         -JTextArea roomDescriptionArea
         -JPanel exitsPanel
-        -JTextArea roomItemsArea
-        -JTextArea inventoryArea
+        -JPanel roomItemsPanel
+        -JPanel inventoryPanel
         -JLabel weightLabel
         +GameFrame()
         -submitCurrentInput()
         -submitCommand(String)
         -refreshState()
-        -refreshExitButtons(Room)
-        -formatItems(Map) String
+        -createHeaderPanel() JPanel
+        -createBodyPanel() JPanel
+        -createRoomCard() JPanel
+        -createPlayerCard() JPanel
+        -createOutputPanel() JPanel
+        -createInputPanel() JPanel
+        -createOutputArea() JTextArea
+        -createInputField() JTextField
         -createDisplayArea(int, int) JTextArea
+        -createVerticalPanel() JPanel
+        -refreshExitButtons(Room)
+        -refreshRoomItems(Room)
+        -refreshInventory(Player)
+        -getOrderedExitDirections(Room) List
+        -getExitButtonText(String) String
+        -createRoomItemRow(Item) JPanel
+        -createInventoryItemRow(Item) JPanel
+        -createItemRow() JPanel
+        -createItemLabel(Item) JLabel
+        -createEmptyLabel() JLabel
+        -createSectionLabel(String) JLabel
+        -createQuickButton(String, String) JButton
+        -createPrimaryButton(String) JButton
+        -createSecondaryButton(String) JButton
+        -createSmallButton(String) JButton
+        -createDangerButton(String) JButton
+        -styleButton(JButton, Color, Color)
+        -configureCard(JPanel, String)
+        -getBaseFont() Font
     }
     class CommandHandler {
         <<interface>>
@@ -348,10 +378,13 @@ classDiagram
 ### 3.6 扩充：图形界面
 
 - 问题：对应 2.6 中的 D2，原游戏只有基于 `System.in` 和 `System.out` 的控制台循环，`Parser.getCommand()` 会阻塞等待输入，`Game` 与 `CommandWords` 又直接向控制台写文本，玩家看不到独立的房间、出口、物品、背包和负重区域，单独加一个窗口也接不进现有的输入输出，所以界面改造前需要先把输入解析和文本输出从控制台里拆出来。
-- 方案：图形界面选用 JDK 自带的 Swing 与 AWT，不引入 JavaFX、FlatLaf 等额外依赖，`pom.xml` 和控制台入口 `Main` 都保持原样；`Parser` 保留原有的阻塞读取方法并新增 `parseLine(String)`，`CommandWords` 的命令列表也通过 `GameOutput` 输出，`Game` 改为依赖 `GameOutput` 接口并增加接收输出实现的构造器、`handleCommandLine(String)`、公开欢迎信息入口以及当前房间和玩家的只读查询入口，Swing 窗口在事件分派线程中同步执行命令，每次命令后用房间和玩家的公开查询结果重新生成房间描述、出口按钮、房间物品、背包和负重，游戏逻辑不依赖任何 Swing 组件。
-- 实现：新增 `GameOutput` 接口和直接访问当前 `System.out` 的 `ConsoleOutput`，无参 `Game` 构造器委托给 `ConsoleOutput`，控制台文本输出保持原样；新增 `SwingGameOutput` 实现，通过 `SwingUtilities.invokeLater` 把文本追加到只读文本区并把光标移到末尾；`Parser.getCommand()` 继续输出提示符并读取标准输入，切词、校验和构造命令全部放入 `parseLine()`；`Game` 增加 `handleCommandLine()`、`getCurrentRoom()` 与 `getPlayer()`，`Room` 增加返回副本的 `getExitDirections()`；
-  `GameFrame` 顶部用“当前房间”和“玩家状态”区域显示房间描述、动态出口按钮、房间物品、背包和负重，中部用 `JScrollPane` 包住只读自动换行的输出文本区，底部提供输入框、发送按钮与退出按钮，回车和按钮共用匿名 `ActionListener`，命令执行后统一刷新界面，输入 `quit` 或点击退出按钮时关闭窗口，窗口关闭按钮使用 `EXIT_ON_CLOSE`；`GuiMain` 只负责在事件分派线程中创建并显示窗口，本阶段没有加入图片、音频、动画、存档或网络功能。
-- 验证：`mvn test` 共运行八个测试类四十九个用例，全部通过；窗口类没有写自动化测试，验证时实际启动 `GuiMain` 并在 Swing 窗口中操作输入框、回车、发送按钮、动态出口按钮和退出按钮，检查了初始房间与四个出口按钮、点击 `east` 和 `south` 移动、输入不存在的方向、执行 `back`、在机房拾取超重的服务器、拾取并丢弃钥匙、执行 `help`、`look`、`items`、进入传送房间并回退、寻找并吃掉魔法饼干后查看负重上限、输入 `quit` 关闭窗口以及点击退出按钮关闭窗口，所有操作后的房间描述、出口按钮、房间物品、背包和负重都与状态同步。
+- 方案：图形界面继续使用 JDK 自带的 Swing 与 AWT，不引入 JavaFX、FlatLaf 等额外依赖，`pom.xml` 和控制台入口 `Main` 都保持原样；`Parser` 保留原有的阻塞读取方法并新增 `parseLine(String)`，`CommandWords` 的命令列表也通过 `GameOutput` 输出，`Game` 改为依赖 `GameOutput` 接口并增加接收输出实现的构造器、`handleCommandLine(String)`、公开欢迎信息入口以及当前房间和玩家的只读查询入口，
+  Swing 窗口在事件分派线程中同步执行命令，每次命令后用房间和玩家的公开查询结果重新生成房间描述、出口按钮、房间物品、背包和负重，界面外观统一使用 Nimbus 与中文可读的 14 号字体并保留系统外观和 `SansSerif` 回退，浅蓝灰窗口背景、白色卡片、蓝色重点按钮、深灰正文和浅灰次要文字共同组成固定配色，
+  顶部标题栏显示游戏名与当前房间，主体用左右两张卡片展示房间和玩家状态，下方用较宽的游戏记录卡片承载输出区，底部输入区提供输入框、发送按钮与退出按钮。
+- 实现：新增 `GameOutput` 接口和直接访问当前 `System.out` 的 `ConsoleOutput`，无参 `Game` 构造器委托给 `ConsoleOutput`，控制台文本输出保持原样；新增 `SwingGameOutput` 实现，通过 `SwingUtilities.invokeLater` 把文本追加到只读自动换行的 13 号等宽输出区并把光标移到末尾；`Parser.getCommand()` 继续输出提示符并读取标准输入，切词、校验和构造命令全部放入 `parseLine()`；`Game` 增加 `handleCommandLine()`、`getCurrentRoom()` 与 `getPlayer()`，`Room` 增加返回副本的 `getExitDirections()`；
+  `GuiMain` 在创建窗口前设置 Nimbus 外观并遍历界面默认值统一字体，优先选择 Microsoft YaHei，当前环境没有该字体时回退到 `SansSerif`；`GameFrame` 用浅蓝灰背景、白色带标题卡片和统一留白重新组织布局，出口按钮固定按北、东、南、西排列并显示“北 north”“东 east”“南 south”“西 west”这类中文加方向文字，未知方向保持原文，房间物品区为每件物品生成物品说明和“拿取”按钮，背包区为每件物品生成物品说明和“放下”按钮，持有 cookie 时额外生成“吃掉”按钮，空列表显示“无”，背包底部固定提供“全部放下”按钮，输出区上方增加“帮助 help”“环顾 look”“物品 items”“返回 back”快捷按钮；
+  物品名通过现有 `Room.getItems()` 与 `Player.getItems()` 读取后存入 `final` 局部变量并传入匿名 `ActionListener`，所有出口按钮、物品按钮和快捷按钮都统一调用 `submitCommand()` 进入现有命令流程，执行后刷新房间描述、出口按钮、房间物品、背包和负重，输入 `quit` 或点击退出按钮时关闭窗口，窗口关闭按钮使用 `EXIT_ON_CLOSE`，本阶段没有加入图片、音频、动画、存档或网络功能。
+- 验证：`mvn test` 共运行八个测试类四十九个用例，全部通过；窗口类没有写自动化测试，实际启动 `GuiMain` 后进程保持运行且标准错误为空，再用 Swing 组件树驱动输入框、回车、发送按钮、动态出口按钮、房间物品按钮、背包物品按钮、快捷按钮和退出按钮，检查了 Nimbus 外观、14 号界面字体与 `SansSerif` 回退、13 号输出字体、浅蓝灰与白色面板配色、北东南西出口顺序、地图的拿取与放下、全部放下、魔法饼干的拿取、放下与吃掉、四个快捷按钮、回车与发送按钮、自动滚动、`760 × 620` 最小窗口尺寸下的卡片和输出区尺寸、`quit` 与退出按钮关闭窗口，所有操作后的房间描述、出口按钮、房间物品、背包和负重均同步；本轮没有截图查看界面观感，颜色对比度、中文字体实际渲染、卡片间距与按钮在窄窗口下的排布和文字完整性需要人工目视确认。
 
 ## 四、单元测试
 
