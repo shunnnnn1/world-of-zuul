@@ -257,7 +257,7 @@ public class Game
     /**
      * 向用户输出欢迎信息.
      */
-    private void printWelcome()
+    public void printWelcome()
     {
         output.println("");
         output.println("Welcome to the World of Zuul!");
@@ -265,6 +265,17 @@ public class Game
         output.println("Type 'help' if you need help.");
         output.println("");
         output.println(player.getCurrentRoom().getLongDescription());
+    }
+
+    /**
+     * 解析并执行用户输入的一行命令。
+     * @param line 用户输入的一行原始文本
+     * @return 命令要求结束游戏时返回 true，否则返回 false
+     */
+    public boolean handleCommandLine(String line)
+    {
+        Command command = parser.parseLine(line);
+        return processCommand(command);
     }
 
     /**
