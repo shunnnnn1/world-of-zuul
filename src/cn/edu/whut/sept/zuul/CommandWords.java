@@ -56,16 +56,16 @@ public class CommandWords
     }
 
     /**
-     * 把全部合法命令词打印到控制台，供 help 命令使用。
-     * 输出顺序与命令注册的先后一致。
-     * 本方法直接操作 System.out，输出格式由本类自行决定；日后若改成图形界面
-     * 或者网络输出，这里连同 Game、Room 中的打印语句都需要一并调整。
+     * 把全部合法命令词输出到指定接口，供 help 命令使用。
+     * 命令词按注册先后排列在同一行，每个词之后保留两个空格。
+     * @param output 游戏文本的输出接口
      */
-    public void showAll()
+    public void showAll(GameOutput output)
     {
+        StringBuilder commandLine = new StringBuilder();
         for(String command : validCommands) {
-            System.out.print(command + "  ");
+            commandLine.append(command).append("  ");
         }
-        System.out.println();
+        output.println(commandLine.toString());
     }
 }

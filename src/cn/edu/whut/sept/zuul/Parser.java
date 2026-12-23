@@ -38,9 +38,7 @@ public class Parser
 
     /**
      * 读取一行用户输入并解析成命令。
-     * 方法先打印提示符，然后阻塞等待一行输入，接着把这一行按空白切分成最多两个词，
-     * 第一个词交给命令词表校验，校验通过就用这两个词构造命令，不通过则拿 null 当命令词，
-     * 让 Command.isUnknown() 能识别出这是一条无效命令。
+     * 方法先打印提示符，然后阻塞等待一行输入，再交给 parseLine() 解析。
      *
      * 本方法不会返回 null；用户只输入一个词时，返回的命令第二词为 null。
      * 超过两个词的部分会被截断，第三个词及之后的内容直接丢弃。
@@ -48,13 +46,27 @@ public class Parser
      */
     public Command getCommand()
     {
-        String inputLine;
-        String word1 = null;
-        String word2 = null;
-
         System.out.print("> ");
 
-        inputLine = reader.nextLine();
+        String inputLine = reader.nextLine();
+
+        return parseLine(inputLine);
+    }
+
+    /**
+     * 把一行输入解析成命令。
+     * 输入按空白切分成最多两个词，第一个词交给命令词表校验；
+     * 校验通过时构造有效命令，不通过时把命令词设为 null，让 Command.isUnknown() 识别。
+     *
+     * 空输入返回的命令两个词都为 null；用户只输入一个词时第二词为 null；
+     * 超过两个词的部分会被截断，第三个词及之后的内容直接丢弃。
+     * @param inputLine 用户输入的一行原始文本
+     * @return 一条命令对象，用户输入未被识别时其命令词为 null
+     */
+    public Command parseLine(String inputLine)
+    {
+        String word1 = null;
+        String word2 = null;
 
         Scanner tokenizer = new Scanner(inputLine);
         if(tokenizer.hasNext()) {
@@ -73,12 +85,13 @@ public class Parser
     }
 
     /**
-     * 打印当前支持的全部命令词，供 help 命令使用。
+     * 通过指定输出接口打印当前支持的全部命令词，供 help 命令使用。
      * 具体的输出格式由 CommandWords 负责，本方法只做转发。
+     * @param output 游戏文本的输出接口
      */
-    public void showCommands()
+    public void showCommands(GameOutput output)
     {
-        commands.showAll();
+        commands.showAll(output);
     }
 
     /**
