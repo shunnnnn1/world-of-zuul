@@ -133,4 +133,20 @@ class PlayerTest
         assertNull(player.stepBack());
         assertEquals(outside, player.getCurrentRoom());
     }
+
+    /**
+     * 姓名的读取以及背包中已有物品的查询应当直接反映玩家当前状态。
+     */
+    @Test
+    void readOnlyAccessorsReflectNameAndCarriedItem()
+    {
+        Player player = new Player("Alice", new Room("outside"));
+        Item map = new Item("map", "a campus map", 50);
+        player.addItem(map);
+
+        assertEquals("Alice", player.getName());
+        assertTrue(player.hasItem("map"));
+        assertEquals(map, player.getItems().get("map"));
+        assertEquals(50, player.getTotalWeight());
+    }
 }

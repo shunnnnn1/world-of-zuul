@@ -262,4 +262,59 @@ class GameTest
         assertTrue(output.contains("That is too heavy."));
         assertTrue(output.contains("0g of 500g"));
     }
+
+    /**
+     * handleCommandLine 应当解析并执行一段命令行文本，再返回命令的执行结果。
+     */
+    @Test
+    void handleCommandLineExecutesMoveAndReturnsFalse()
+    {
+        Game game = new Game();
+
+        boolean wantToQuit = game.handleCommandLine("go east");
+
+        assertFalse(wantToQuit);
+        assertTrue(transcript().contains("You are in a lecture theater."));
+    }
+
+    /**
+     * 输入不带参数的 quit 时 handleCommandLine 应当返回 true。
+     */
+    @Test
+    void handleCommandLineReturnsTrueForQuit()
+    {
+        Game game = new Game();
+
+        boolean wantToQuit = game.handleCommandLine("quit");
+
+        assertTrue(wantToQuit);
+    }
+
+    /**
+     * handleCommandLine 收到未登记命令时应当返回 false 并输出提示。
+     */
+    @Test
+    void handleCommandLineHandlesUnknownCommand()
+    {
+        Game game = new Game();
+
+        boolean wantToQuit = game.handleCommandLine("dance");
+
+        assertFalse(wantToQuit);
+        assertTrue(transcript().contains("I don't know what you mean..."));
+    }
+
+    /**
+     * quit 带有多余参数时 handleCommandLine 应当返回 false 并输出询问提示。
+     */
+    @Test
+    void handleCommandLineRejectsQuitWithArgument()
+    {
+        Game game = new Game();
+
+        boolean wantToQuit = game.handleCommandLine("quit now");
+
+        assertFalse(wantToQuit);
+        assertTrue(transcript().contains("Quit what?"));
+    }
 }
