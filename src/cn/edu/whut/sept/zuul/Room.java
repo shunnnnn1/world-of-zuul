@@ -1,6 +1,7 @@
 package cn.edu.whut.sept.zuul;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
@@ -130,6 +131,15 @@ public class Room
     public Room getExit(String direction)
     {
         return exits.get(direction);
+    }
+
+    /**
+     * 获取房间当前所有出口的方向名。
+     * @return 出口方向名集合的副本，修改它不影响房间
+     */
+    public Set<String> getExitDirections()
+    {
+        return new HashSet<>(exits.keySet());
     }
 
     /**

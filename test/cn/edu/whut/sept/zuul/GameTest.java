@@ -8,6 +8,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -106,6 +107,25 @@ class GameTest
 
         String output = transcript();
         assertTrue(output.contains("You are in a lecture theater."));
+    }
+
+    /**
+     * 只读查询方法应当反映玩家移动后的当前房间和玩家状态。
+     */
+    @Test
+    void readOnlyGettersReflectPlayerMovement()
+    {
+        Game game = new Game();
+
+        assertEquals(
+                "outside the main entrance of the university",
+                game.getCurrentRoom().getShortDescription());
+        assertTrue(game.getPlayer().isCarryingNothing());
+
+        game.handleCommandLine("go east");
+
+        assertEquals("in a lecture theater", game.getCurrentRoom().getShortDescription());
+        assertEquals(game.getCurrentRoom(), game.getPlayer().getCurrentRoom());
     }
 
     /**

@@ -279,6 +279,24 @@ public class Game
     }
 
     /**
+     * 获取玩家当前所在的房间。
+     * @return 玩家当前所在的房间
+     */
+    public Room getCurrentRoom()
+    {
+        return player.getCurrentRoom();
+    }
+
+    /**
+     * 获取玩家对象，供界面读取位置、背包与负重信息。
+     * @return 当前玩家对象
+     */
+    public Player getPlayer()
+    {
+        return player;
+    }
+
+    /**
      * 执行用户输入的游戏指令.
      * 分派不再依赖 if 链，而是拿命令词到分派表里取对应的处理者，
      * 因此新增命令时只需往表中注册，本方法保持不变.
