@@ -118,7 +118,6 @@ classDiagram
     class GameFrame {
         -Game game
         -JTextArea outputArea
-        -JTextField inputField
         -JLabel roomHintLabel
         -JTextArea roomDescriptionArea
         -JPanel exitsPanel
@@ -126,7 +125,6 @@ classDiagram
         -JPanel inventoryPanel
         -JLabel weightLabel
         +GameFrame()
-        -submitCurrentInput()
         -submitCommand(String)
         -refreshState()
         -createHeaderPanel() JPanel
@@ -134,9 +132,7 @@ classDiagram
         -createRoomCard() JPanel
         -createPlayerCard() JPanel
         -createOutputPanel() JPanel
-        -createInputPanel() JPanel
         -createOutputArea() JTextArea
-        -createInputField() JTextField
         -createDisplayArea(int, int) JTextArea
         -createVerticalPanel() JPanel
         -refreshExitButtons(Room)
@@ -270,7 +266,7 @@ classDiagram
     Room --> Item : 房间内存放
 ```
 
-绘图工具是 mermaid，类框属于简化样式，属性与方法之间的分隔线没有画出来，跟标准 UML 类框在排版上有差别，语义是一致的；图中 `Main` 与 `GuiMain` 分别保留控制台和 Swing 两个入口，`GameFrame` 只通过 `Game` 的公开查询方法读取房间与玩家状态并把输入框内容交给 `handleCommandLine()`，游戏文本统一经 `GameOutput` 输出，`ConsoleOutput` 和 `SwingGameOutput` 分别适配标准输出与 Swing 文本区。
+绘图工具是 mermaid，类框属于简化样式，属性与方法之间的分隔线没有画出来，跟标准 UML 类框在排版上有差别，语义是一致的；图中 `Main` 与 `GuiMain` 分别保留控制台和 Swing 两个入口，`GameFrame` 只通过 `Game` 的公开查询方法读取房间与玩家状态并把出口按钮、物品按钮和快捷按钮产生的命令交给 `handleCommandLine()`，游戏文本统一经 `GameOutput` 输出，`ConsoleOutput` 和 `SwingGameOutput` 分别适配标准输出与 Swing 文本区。
 
 ### 2.3 类的职责与协作
 
@@ -278,7 +274,7 @@ classDiagram
 |---|---|---|---|
 | `Main` | 控制台程序入口，创建 `Game` 并启动控制台循环 | 无 | `Game` |
 | `GuiMain` | 图形程序入口，在事件分派线程中创建并显示窗口 | 无 | `GameFrame` |
-| `GameFrame` | 展示房间、出口、物品、背包与负重，接收命令行输入并刷新界面 | `game`、`outputArea`、`inputField`、房间与玩家状态显示组件 | `Game`、`SwingGameOutput`、`Room`、`Player`、`Item` |
+| `GameFrame` | 展示房间、出口、物品、背包与负重，通过按钮提交全部操作并刷新界面 | `game`、`outputArea`、房间与玩家状态显示组件 | `Game`、`SwingGameOutput`、`Room`、`Player`、`Item` |
 | `Game` | 构建地图与物品、运行主循环、处理命令、向界面提供只读查询入口 | `output`、`parser`、`player`、`rooms`、`random`、`handlers` | `Parser`、`Player`、`CommandHandler`、`GameOutput`、`Room` |
 | `GameOutput` | 定义游戏文本输出契约 | 无 | 无 |
 | `ConsoleOutput` | 把游戏文本写到当前标准输出 | 无 | `System.out` |
@@ -291,7 +287,7 @@ classDiagram
 | `Room` | 保存房间描述、出口表、房内物品与传输标记 | `description`、`exits`、`items`、`transfer` | `Room`（自关联）、`Item` |
 | `Item` | 保存物品名、描述与重量 | `name`、`description`、`weight` | 无 |
 
-从这张表能看出来，工程保留了控制台与图形两条入口，`Main` 把 `Game` 创建出来并直接启动控制台循环，`GuiMain` 创建 `GameFrame` 并让输入框内容经 `handleCommandLine()` 进入同一个 `Game`，`Game` 持有 `Parser`、`Player`、输出接口和命令分派表，`Parser` 到 `CommandWords` 那里核对命令词合不合法，`Command` 只作为数据在 `Parser` 与 `Game` 之间传递，`Player` 记住玩家在哪、带了什么，`Room` 存放出口与物品，界面只读取公开查询结果，不直接接触游戏内部字段。
+从这张表能看出来，工程保留了控制台与图形两条入口，`Main` 把 `Game` 创建出来并直接启动控制台循环，`GuiMain` 创建 `GameFrame` 并让出口按钮、物品按钮和快捷按钮产生的命令经 `handleCommandLine()` 进入同一个 `Game`，`Game` 持有 `Parser`、`Player`、输出接口和命令分派表，`Parser` 到 `CommandWords` 那里核对命令词合不合法，`Command` 只作为数据在 `Parser` 与 `Game` 之间传递，`Player` 记住玩家在哪、带了什么，`Room` 存放出口与物品，界面只读取公开查询结果，不直接接触游戏内部字段。
 
 改造之后有三处结构变化值得说明。一是玩家的位置从 `Game` 移到了 `Player`，`Game` 不再保管玩家位置、背包等玩家状态，只保留流程控制所需的房间列表、随机源与命令分派表；二是命令分派从一串 `if` 换成了 `handlers` 这张表，加命令只需注册一次，`processCommand()` 不需要改动；三是游戏输出从直接访问 `System.out` 改成注入 `GameOutput`，控制台与 Swing 共用同一套游戏逻辑。
 
@@ -308,7 +304,7 @@ classDiagram
 | 5 | `Game.goRoom()` | `hasSecondWord()` 为 `true`，取 `direction="east"`；`player.getCurrentRoom().getExit("east")` 返回剧场 | 局部变量 `nextRoom` 指向剧场 |
 | 6 | `Game.goRoom()` | `player.setCurrentRoom(nextRoom)`，经 `GameOutput` 输出新房间的 `getLongDescription()` | `Player.currentRoom` 变更 |
 
-图形界面提交命令时从 `GameFrame` 的输入框或出口按钮进入 `Game.handleCommandLine()`，该方法调用 `Parser.parseLine()` 后再进入同一个 `processCommand()`，所以界面和命令行共用命令分发与状态变化。`take` 这类命令的链路比 `go` 长一层，多出物品归属的转移：`Room.getItem()` 取出、`Player.addItem()` 判断是否超重放入、`Room.removeItem()` 从房间删掉，三步顺序不能颠倒，先放背包再删房间，中途失败时物品仍在原地。
+图形界面提交命令时从 `GameFrame` 的出口按钮、物品按钮或快捷按钮进入 `Game.handleCommandLine()`，该方法调用 `Parser.parseLine()` 后再进入同一个 `processCommand()`，所以界面纯按钮交互和命令行共用命令分发与状态变化。`take` 这类命令的链路比 `go` 长一层，多出物品归属的转移：`Room.getItem()` 取出、`Player.addItem()` 判断是否超重放入、`Room.removeItem()` 从房间删掉，三步顺序不能颠倒，先放背包再删房间，中途失败时物品仍在原地。
 
 ### 2.5 房间地图
 
@@ -380,11 +376,11 @@ classDiagram
 - 问题：对应 2.6 中的 D2，原游戏只有基于 `System.in` 和 `System.out` 的控制台循环，`Parser.getCommand()` 会阻塞等待输入，`Game` 与 `CommandWords` 又直接向控制台写文本，玩家看不到独立的房间、出口、物品、背包和负重区域，单独加一个窗口也接不进现有的输入输出，所以界面改造前需要先把输入解析和文本输出从控制台里拆出来。
 - 方案：图形界面继续使用 JDK 自带的 Swing 与 AWT，不引入 JavaFX、FlatLaf 等额外依赖，`pom.xml` 和控制台入口 `Main` 都保持原样；`Parser` 保留原有的阻塞读取方法并新增 `parseLine(String)`，`CommandWords` 的命令列表也通过 `GameOutput` 输出，`Game` 改为依赖 `GameOutput` 接口并增加接收输出实现的构造器、`handleCommandLine(String)`、公开欢迎信息入口以及当前房间和玩家的只读查询入口，
   Swing 窗口在事件分派线程中同步执行命令，每次命令后用房间和玩家的公开查询结果重新生成房间描述、出口按钮、房间物品、背包和负重，界面外观统一使用 Nimbus 与中文可读的 14 号字体并保留系统外观和 `SansSerif` 回退，浅蓝灰窗口背景、白色卡片、蓝色重点按钮、深灰正文和浅灰次要文字共同组成固定配色，
-  顶部标题栏显示游戏名与当前房间，主体用左右两张卡片展示房间和玩家状态，下方用较宽的游戏记录卡片承载输出区，底部输入区提供输入框、发送按钮与退出按钮。
+  顶部标题栏显示游戏名与当前房间，主体用左右两张卡片展示房间和玩家状态，下方用较宽的游戏记录卡片承载输出区，游戏记录卡片顶部的操作栏提供四个快捷按钮和退出按钮，全部操作通过按钮完成。
 - 实现：新增 `GameOutput` 接口和直接访问当前 `System.out` 的 `ConsoleOutput`，无参 `Game` 构造器委托给 `ConsoleOutput`，控制台文本输出保持原样；新增 `SwingGameOutput` 实现，通过 `SwingUtilities.invokeLater` 把文本追加到只读自动换行的 13 号等宽输出区并把光标移到末尾；`Parser.getCommand()` 继续输出提示符并读取标准输入，切词、校验和构造命令全部放入 `parseLine()`；`Game` 增加 `handleCommandLine()`、`getCurrentRoom()` 与 `getPlayer()`，`Room` 增加返回副本的 `getExitDirections()`；
-  `GuiMain` 在创建窗口前设置 Nimbus 外观并遍历界面默认值统一字体，优先选择 Microsoft YaHei，当前环境没有该字体时回退到 `SansSerif`；`GameFrame` 用浅蓝灰背景、白色带标题卡片和统一留白重新组织布局，出口按钮固定按北、东、南、西排列并显示“北 north”“东 east”“南 south”“西 west”这类中文加方向文字，未知方向保持原文，房间物品区为每件物品生成物品说明和“拿取”按钮，背包区为每件物品生成物品说明和“放下”按钮，持有 cookie 时额外生成“吃掉”按钮，空列表显示“无”，背包底部固定提供“全部放下”按钮，输出区上方增加“帮助 help”“环顾 look”“物品 items”“返回 back”快捷按钮；
-  物品名通过现有 `Room.getItems()` 与 `Player.getItems()` 读取后存入 `final` 局部变量并传入匿名 `ActionListener`，所有出口按钮、物品按钮和快捷按钮都统一调用 `submitCommand()` 进入现有命令流程，执行后刷新房间描述、出口按钮、房间物品、背包和负重，输入 `quit` 或点击退出按钮时关闭窗口，窗口关闭按钮使用 `EXIT_ON_CLOSE`，本阶段没有加入图片、音频、动画、存档或网络功能。
-- 验证：`mvn test` 共运行八个测试类四十九个用例，全部通过；窗口类没有写自动化测试，实际启动 `GuiMain` 后进程保持运行且标准错误为空，再用 Swing 组件树驱动输入框、回车、发送按钮、动态出口按钮、房间物品按钮、背包物品按钮、快捷按钮和退出按钮，检查了 Nimbus 外观、14 号界面字体与 `SansSerif` 回退、13 号输出字体、浅蓝灰与白色面板配色、北东南西出口顺序、地图的拿取与放下、全部放下、魔法饼干的拿取、放下与吃掉、四个快捷按钮、回车与发送按钮、自动滚动、`760 × 620` 最小窗口尺寸下的卡片和输出区尺寸、`quit` 与退出按钮关闭窗口，所有操作后的房间描述、出口按钮、房间物品、背包和负重均同步；本轮没有截图查看界面观感，颜色对比度、中文字体实际渲染、卡片间距与按钮在窄窗口下的排布和文字完整性需要人工目视确认。
+  `GuiMain` 在创建窗口前设置 Nimbus 外观并遍历界面默认值统一字体，优先选择 Microsoft YaHei，当前环境没有该字体时回退到 `SansSerif`；`GameFrame` 用浅蓝灰背景、白色带标题卡片和统一留白重新组织布局，出口按钮固定按北、东、南、西排列并显示“北 north”“东 east”“南 south”“西 west”这类中文加方向文字，未知方向保持原文，房间物品区为每件物品生成物品说明和“拿取”按钮，背包区为每件物品生成物品说明和“放下”按钮，持有 cookie 时额外生成“吃掉”按钮，空列表显示“无”，背包底部固定提供“全部放下”按钮，游戏记录卡片顶部增加“帮助 help”“环顾 look”“物品 items”“返回 back”快捷按钮，退出按钮放在同一条操作栏右侧；
+  物品名通过现有 `Room.getItems()` 与 `Player.getItems()` 读取后存入 `final` 局部变量并传入匿名 `ActionListener`，所有出口按钮、物品按钮、快捷按钮和退出按钮都统一调用 `submitCommand()` 进入现有命令流程，执行后刷新房间描述、出口按钮、房间物品、背包和负重，点击退出按钮时关闭窗口，窗口关闭按钮使用 `EXIT_ON_CLOSE`，本阶段没有加入图片、音频、动画、存档或网络功能。
+- 验证：`mvn test` 共运行八个测试类四十九个用例，全部通过；窗口类没有写自动化测试，实际启动 `GuiMain` 后进程保持运行且标准错误为空，再用 Swing 组件树确认窗口中没有 `JTextField` 与发送按钮，并通过按钮驱动动态出口、房间拿取、背包放下、全部放下、cookie 吃掉、四个快捷操作和退出，检查了 Nimbus 外观、14 号界面字体与 `SansSerif` 回退、13 号输出字体、浅蓝灰与白色面板配色、北东南西出口顺序、全部快捷按钮、自动滚动、`760 × 620` 最小窗口尺寸下的卡片和输出区尺寸、退出按钮与窗口关闭，所有操作后的房间描述、出口按钮、房间物品、背包和负重均同步；本轮没有截图查看界面观感，颜色对比度、中文字体实际渲染、卡片间距与按钮在窄窗口下的排布和文字完整性需要人工目视确认。
 
 ## 四、单元测试
 
