@@ -28,14 +28,13 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
-import javax.swing.JTextField;
 import javax.swing.UIManager;
 import javax.swing.border.TitledBorder;
 import javax.swing.plaf.basic.BasicButtonUI;
 
 /**
  * 该类是“World-of-Zuul”的图形游戏主窗口。
- * 窗口顶部显示标题和当前位置，中部展示房间与玩家卡片，下方显示游戏输出和命令输入区。
+ * 窗口顶部显示标题和当前位置，中部展示房间与玩家卡片，下方显示游戏输出和按钮操作区。
  *
  * @author  程子顺
  * @version 1.0
@@ -48,7 +47,7 @@ public class GameFrame extends JFrame
     private static final Color WINDOW_BACKGROUND = new Color(235, 241, 248);
 
     /**
-     * 卡片和输入面板使用的白色背景。
+     * 卡片和操作面板使用的白色背景。
      */
     private static final Color CARD_BACKGROUND = Color.WHITE;
 
@@ -108,11 +107,6 @@ public class GameFrame extends JFrame
     private final JTextArea outputArea;
 
     /**
-     * 接收用户输入的单行文本框。
-     */
-    private final JTextField inputField;
-
-    /**
      * 标题栏中显示当前房间位置的标签。
      */
     private final JLabel roomHintLabel;
@@ -155,7 +149,6 @@ public class GameFrame extends JFrame
         setLocationRelativeTo(null);
 
         outputArea = createOutputArea();
-        inputField = createInputField();
         roomHintLabel = new JLabel();
         roomDescriptionArea = createDisplayArea(2, 26);
         exitsPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
@@ -169,22 +162,9 @@ public class GameFrame extends JFrame
         setLayout(new BorderLayout());
         add(createHeaderPanel(), BorderLayout.NORTH);
         add(createBodyPanel(), BorderLayout.CENTER);
-        add(createInputPanel(), BorderLayout.SOUTH);
 
         game.printWelcome();
         refreshState();
-    }
-
-    /**
-     * 读取输入框中的一行命令并交给游戏处理。
-     * 命令要求退出时关闭窗口，否则继续把焦点放回输入框。
-     */
-    private void submitCurrentInput()
-    {
-        String line = inputField.getText();
-        inputField.setText("");
-
-        submitCommand(line);
     }
 
     /**
@@ -199,7 +179,6 @@ public class GameFrame extends JFrame
             return;
         }
         refreshState();
-        inputField.requestFocusInWindow();
     }
 
     /**
@@ -256,7 +235,7 @@ public class GameFrame extends JFrame
     {
         JPanel bodyPanel = new JPanel(new BorderLayout(0, 14));
         bodyPanel.setBackground(WINDOW_BACKGROUND);
-        bodyPanel.setBorder(BorderFactory.createEmptyBorder(14, 16, 0, 16));
+        bodyPanel.setBorder(BorderFactory.createEmptyBorder(14, 16, 14, 16));
 
         JPanel cardsPanel = new JPanel(new GridLayout(1, 2, 14, 0));
         cardsPanel.setOpaque(false);
@@ -331,50 +310,18 @@ public class GameFrame extends JFrame
         JPanel outputPanel = new JPanel(new BorderLayout(0, 10));
         configureCard(outputPanel, "游戏记录");
 
+        JPanel actionPanel = new JPanel(new BorderLayout(8, 0));
+        actionPanel.setOpaque(false);
+
         JPanel quickPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         quickPanel.setOpaque(false);
         quickPanel.add(createQuickButton("帮助 help", "help"));
         quickPanel.add(createQuickButton("环顾 look", "look"));
         quickPanel.add(createQuickButton("物品 items", "items"));
         quickPanel.add(createQuickButton("返回 back", "back"));
-        outputPanel.add(quickPanel, BorderLayout.NORTH);
+        actionPanel.add(quickPanel, BorderLayout.CENTER);
 
-        JScrollPane scrollPane = new JScrollPane(outputArea);
-        scrollPane.setBorder(BorderFactory.createLineBorder(BORDER_COLOR, 1, true));
-        scrollPane.getViewport().setBackground(OUTPUT_BACKGROUND);
-        outputPanel.add(scrollPane, BorderLayout.CENTER);
-        return outputPanel;
-    }
-
-    /**
-     * 创建底部输入区和发送、退出按钮。
-     * @return 输入区面板
-     */
-    private JPanel createInputPanel()
-    {
-        JPanel outerPanel = new JPanel(new BorderLayout());
-        outerPanel.setBackground(WINDOW_BACKGROUND);
-        outerPanel.setBorder(BorderFactory.createEmptyBorder(10, 16, 14, 16));
-
-        JPanel inputPanel = new JPanel(new BorderLayout(10, 0));
-        inputPanel.setBackground(CARD_BACKGROUND);
-        inputPanel.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(BORDER_COLOR, 1, true),
-                BorderFactory.createEmptyBorder(8, 10, 8, 10)));
-        inputPanel.add(inputField, BorderLayout.CENTER);
-
-        JButton sendButton = createPrimaryButton("发送");
         JButton exitButton = createDangerButton("退出");
-        ActionListener submitListener = new ActionListener()
-        {
-            @Override
-            public void actionPerformed(ActionEvent event)
-            {
-                submitCurrentInput();
-            }
-        };
-        inputField.addActionListener(submitListener);
-        sendButton.addActionListener(submitListener);
         exitButton.addActionListener(new ActionListener()
         {
             @Override
@@ -383,15 +330,14 @@ public class GameFrame extends JFrame
                 submitCommand("quit");
             }
         });
+        actionPanel.add(exitButton, BorderLayout.EAST);
+        outputPanel.add(actionPanel, BorderLayout.NORTH);
 
-        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        buttonPanel.setOpaque(false);
-        buttonPanel.add(sendButton);
-        buttonPanel.add(exitButton);
-        inputPanel.add(buttonPanel, BorderLayout.EAST);
-
-        outerPanel.add(inputPanel, BorderLayout.CENTER);
-        return outerPanel;
+        JScrollPane scrollPane = new JScrollPane(outputArea);
+        scrollPane.setBorder(BorderFactory.createLineBorder(BORDER_COLOR, 1, true));
+        scrollPane.getViewport().setBackground(OUTPUT_BACKGROUND);
+        outputPanel.add(scrollPane, BorderLayout.CENTER);
+        return outputPanel;
     }
 
     /**
@@ -410,23 +356,6 @@ public class GameFrame extends JFrame
         area.setBackground(OUTPUT_BACKGROUND);
         area.setMargin(new Insets(10, 12, 10, 12));
         return area;
-    }
-
-    /**
-     * 创建统一样式的单行输入框。
-     * @return 命令输入框
-     */
-    private JTextField createInputField()
-    {
-        JTextField field = new JTextField();
-        field.setMinimumSize(new Dimension(220, 38));
-        field.setPreferredSize(new Dimension(420, 38));
-        field.setForeground(TEXT_PRIMARY);
-        field.setBackground(OUTPUT_BACKGROUND);
-        field.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(BORDER_COLOR, 1, true),
-                BorderFactory.createEmptyBorder(7, 10, 7, 10)));
-        return field;
     }
 
     /**
