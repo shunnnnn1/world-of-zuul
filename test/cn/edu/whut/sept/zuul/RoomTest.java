@@ -108,4 +108,20 @@ class RoomTest
 
         assertTrue(room.hasItem("map"));
     }
+
+    /**
+     * 获取出口方向时返回副本，修改返回值不影响房间。
+     */
+    @Test
+    void exitDirectionsAreReturnedAsCopy()
+    {
+        Room outside = new Room("outside");
+        Room theater = new Room("in a lecture theater");
+        outside.setExit("east", theater);
+
+        outside.getExitDirections().clear();
+
+        assertTrue(outside.getExitDirections().contains("east"));
+        assertEquals(1, outside.getExitDirections().size());
+    }
 }

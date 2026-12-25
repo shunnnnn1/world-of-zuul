@@ -8,6 +8,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -106,6 +107,25 @@ class GameTest
 
         String output = transcript();
         assertTrue(output.contains("You are in a lecture theater."));
+    }
+
+    /**
+     * 只读查询方法应当反映玩家移动后的当前房间和玩家状态。
+     */
+    @Test
+    void readOnlyGettersReflectPlayerMovement()
+    {
+        Game game = new Game();
+
+        assertEquals(
+                "outside the main entrance of the university",
+                game.getCurrentRoom().getShortDescription());
+        assertTrue(game.getPlayer().isCarryingNothing());
+
+        game.handleCommandLine("go east");
+
+        assertEquals("in a lecture theater", game.getCurrentRoom().getShortDescription());
+        assertEquals(game.getCurrentRoom(), game.getPlayer().getCurrentRoom());
     }
 
     /**
@@ -241,5 +261,60 @@ class GameTest
         String output = transcript();
         assertTrue(output.contains("That is too heavy."));
         assertTrue(output.contains("0g of 500g"));
+    }
+
+    /**
+     * handleCommandLine 应当解析并执行一段命令行文本，再返回命令的执行结果。
+     */
+    @Test
+    void handleCommandLineExecutesMoveAndReturnsFalse()
+    {
+        Game game = new Game();
+
+        boolean wantToQuit = game.handleCommandLine("go east");
+
+        assertFalse(wantToQuit);
+        assertTrue(transcript().contains("You are in a lecture theater."));
+    }
+
+    /**
+     * 输入不带参数的 quit 时 handleCommandLine 应当返回 true。
+     */
+    @Test
+    void handleCommandLineReturnsTrueForQuit()
+    {
+        Game game = new Game();
+
+        boolean wantToQuit = game.handleCommandLine("quit");
+
+        assertTrue(wantToQuit);
+    }
+
+    /**
+     * handleCommandLine 收到未登记命令时应当返回 false 并输出提示。
+     */
+    @Test
+    void handleCommandLineHandlesUnknownCommand()
+    {
+        Game game = new Game();
+
+        boolean wantToQuit = game.handleCommandLine("dance");
+
+        assertFalse(wantToQuit);
+        assertTrue(transcript().contains("I don't know what you mean..."));
+    }
+
+    /**
+     * quit 带有多余参数时 handleCommandLine 应当返回 false 并输出询问提示。
+     */
+    @Test
+    void handleCommandLineRejectsQuitWithArgument()
+    {
+        Game game = new Game();
+
+        boolean wantToQuit = game.handleCommandLine("quit now");
+
+        assertFalse(wantToQuit);
+        assertTrue(transcript().contains("Quit what?"));
     }
 }
