@@ -13,20 +13,23 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
-import java.awt.Insets;
+import java.awt.Image;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JFrame;
+import javax.swing.ImageIcon;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.UIManager;
 import javax.swing.border.TitledBorder;
@@ -34,7 +37,7 @@ import javax.swing.plaf.basic.BasicButtonUI;
 
 /**
  * 该类是“World-of-Zuul”的图形游戏主窗口。
- * 窗口顶部显示标题和当前位置，中部展示房间与玩家卡片，下方显示游戏输出和按钮操作区。
+ * 窗口顶部显示标题和当前位置，中部展示房间与玩家卡片，卡片下方提供快捷操作栏。
  *
  * @author  程子顺
  * @version 1.0
@@ -82,9 +85,9 @@ public class GameFrame extends JFrame
     private static final Color TEXT_SECONDARY = new Color(102, 113, 128);
 
     /**
-     * 游戏输出区使用的浅色背景。
+     * 房间图标框使用的浅色背景。
      */
-    private static final Color OUTPUT_BACKGROUND = new Color(248, 250, 253);
+    private static final Color ICON_BACKGROUND = new Color(248, 250, 253);
 
     /**
      * 退出按钮使用的红色文字。
@@ -102,9 +105,9 @@ public class GameFrame extends JFrame
     private final Game game;
 
     /**
-     * 显示游戏输出的文本区。
+     * 收集游戏文本并弹出提示窗口的输出实现。
      */
-    private final JTextArea outputArea;
+    private final SwingGameOutput output;
 
     /**
      * 标题栏中显示当前房间位置的标签。
@@ -115,6 +118,21 @@ public class GameFrame extends JFrame
      * 显示当前房间描述的文本区。
      */
     private final JTextArea roomDescriptionArea;
+
+    /**
+     * 显示当前房间图标的标签。
+     */
+    private final JLabel roomIconLabel;
+
+    /**
+     * 按房间标记索引的图标表。
+     */
+    private final Map<String, ImageIcon> roomIcons;
+
+    /**
+     * 按物品名索引的图标表。
+     */
+    private final Map<String, ImageIcon> itemIcons;
 
     /**
      * 承载当前房间出口按钮的面板。
@@ -143,32 +161,35 @@ public class GameFrame extends JFrame
     {
         super("World of Zuul");
 
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setMinimumSize(new Dimension(760, 620));
-        setSize(980, 720);
-        setLocationRelativeTo(null);
+        output = new SwingGameOutput(this);
+        game = new Game(output);
 
-        outputArea = createOutputArea();
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+
         roomHintLabel = new JLabel();
-        roomDescriptionArea = createDisplayArea(2, 26);
+        roomDescriptionArea = createDisplayArea(4, 18);
+        roomIconLabel = createRoomIconLabel();
+        roomIcons = loadRoomIcons();
+        itemIcons = loadItemIcons();
         exitsPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
         roomItemsPanel = createVerticalPanel();
         inventoryPanel = createVerticalPanel();
         weightLabel = new JLabel();
-
-        game = new Game(new SwingGameOutput(outputArea));
 
         getContentPane().setBackground(WINDOW_BACKGROUND);
         setLayout(new BorderLayout());
         add(createHeaderPanel(), BorderLayout.NORTH);
         add(createBodyPanel(), BorderLayout.CENTER);
 
-        game.printWelcome();
+        pack();
+        setMinimumSize(new Dimension(760, 540));
+        setSize(900, 580);
+        setLocationRelativeTo(null);
         refreshState();
     }
 
     /**
-     * 执行一行命令，并在命令未要求退出时刷新游戏状态。
+     * 执行一行命令，并在命令未要求退出时刷新游戏状态和显示提示弹窗。
      * @param line 待执行的完整命令行
      */
     private void submitCommand(String line)
@@ -179,6 +200,7 @@ public class GameFrame extends JFrame
             return;
         }
         refreshState();
+        output.showAndClear("提示");
     }
 
     /**
@@ -192,6 +214,7 @@ public class GameFrame extends JFrame
         roomHintLabel.setText("当前位置： " + room.getShortDescription());
         roomHintLabel.setToolTipText(room.getShortDescription());
         roomDescriptionArea.setText("You are " + room.getShortDescription() + ".");
+        roomIconLabel.setIcon(getRoomIcon(room));
         refreshExitButtons(room);
         refreshRoomItems(room);
         refreshInventory(player);
@@ -228,7 +251,7 @@ public class GameFrame extends JFrame
     }
 
     /**
-     * 创建包含房间卡片、玩家卡片和输出区的主体面板。
+     * 创建包含房间卡片、玩家卡片和快捷操作栏的主体面板。
      * @return 主体面板
      */
     private JPanel createBodyPanel()
@@ -242,8 +265,8 @@ public class GameFrame extends JFrame
         cardsPanel.add(createRoomCard());
         cardsPanel.add(createPlayerCard());
 
-        bodyPanel.add(cardsPanel, BorderLayout.NORTH);
-        bodyPanel.add(createOutputPanel(), BorderLayout.CENTER);
+        bodyPanel.add(cardsPanel, BorderLayout.CENTER);
+        bodyPanel.add(createActionBar(), BorderLayout.SOUTH);
         return bodyPanel;
     }
 
@@ -255,7 +278,12 @@ public class GameFrame extends JFrame
     {
         JPanel roomPanel = new JPanel(new BorderLayout(0, 10));
         configureCard(roomPanel, "当前房间");
-        roomPanel.add(roomDescriptionArea, BorderLayout.NORTH);
+
+        JPanel summaryPanel = new JPanel(new BorderLayout(10, 0));
+        summaryPanel.setOpaque(false);
+        summaryPanel.add(roomIconLabel, BorderLayout.WEST);
+        summaryPanel.add(roomDescriptionArea, BorderLayout.CENTER);
+        roomPanel.add(summaryPanel, BorderLayout.NORTH);
 
         JPanel exitSection = new JPanel(new BorderLayout(0, 4));
         exitSection.setOpaque(false);
@@ -302,16 +330,16 @@ public class GameFrame extends JFrame
     }
 
     /**
-     * 创建游戏输出卡片和快捷操作栏。
-     * @return 游戏输出卡片
+     * 创建卡片下方的快捷操作栏。
+     * @return 快捷操作栏
      */
-    private JPanel createOutputPanel()
+    private JPanel createActionBar()
     {
-        JPanel outputPanel = new JPanel(new BorderLayout(0, 10));
-        configureCard(outputPanel, "游戏记录");
-
-        JPanel actionPanel = new JPanel(new BorderLayout(8, 0));
-        actionPanel.setOpaque(false);
+        JPanel actionBar = new JPanel(new BorderLayout(8, 0));
+        actionBar.setBackground(CARD_BACKGROUND);
+        actionBar.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER_COLOR, 1, true),
+                BorderFactory.createEmptyBorder(8, 12, 8, 12)));
 
         JPanel quickPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         quickPanel.setOpaque(false);
@@ -319,7 +347,7 @@ public class GameFrame extends JFrame
         quickPanel.add(createQuickButton("环顾 look", "look"));
         quickPanel.add(createQuickButton("物品 items", "items"));
         quickPanel.add(createQuickButton("返回 back", "back"));
-        actionPanel.add(quickPanel, BorderLayout.CENTER);
+        actionBar.add(quickPanel, BorderLayout.CENTER);
 
         JButton exitButton = createDangerButton("退出");
         exitButton.addActionListener(new ActionListener()
@@ -330,32 +358,8 @@ public class GameFrame extends JFrame
                 submitCommand("quit");
             }
         });
-        actionPanel.add(exitButton, BorderLayout.EAST);
-        outputPanel.add(actionPanel, BorderLayout.NORTH);
-
-        JScrollPane scrollPane = new JScrollPane(outputArea);
-        scrollPane.setBorder(BorderFactory.createLineBorder(BORDER_COLOR, 1, true));
-        scrollPane.getViewport().setBackground(OUTPUT_BACKGROUND);
-        outputPanel.add(scrollPane, BorderLayout.CENTER);
-        return outputPanel;
-    }
-
-    /**
-     * 创建只读、自动换行的输出文本区。
-     * @return 游戏输出文本区
-     */
-    private JTextArea createOutputArea()
-    {
-        JTextArea area = new JTextArea(12, 80);
-        area.setEditable(false);
-        area.setLineWrap(true);
-        area.setWrapStyleWord(true);
-        area.setFocusable(false);
-        area.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
-        area.setForeground(TEXT_PRIMARY);
-        area.setBackground(OUTPUT_BACKGROUND);
-        area.setMargin(new Insets(10, 12, 10, 12));
-        return area;
+        actionBar.add(exitButton, BorderLayout.EAST);
+        return actionBar;
     }
 
     /**
@@ -387,6 +391,111 @@ public class GameFrame extends JFrame
         panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
         panel.setOpaque(false);
         return panel;
+    }
+
+    /**
+     * 创建当前房间图标的展示标签。
+     * @return 房间图标标签
+     */
+    private JLabel createRoomIconLabel()
+    {
+        JLabel label = new JLabel("", JLabel.CENTER);
+        label.setPreferredSize(new Dimension(84, 84));
+        label.setMinimumSize(new Dimension(84, 84));
+        label.setOpaque(true);
+        label.setBackground(ICON_BACKGROUND);
+        label.setBorder(BorderFactory.createLineBorder(BORDER_COLOR, 1, true));
+        label.setToolTipText("房间图标来自 Twemoji（CC-BY 4.0），来源见 docs/assets/README.md");
+        return label;
+    }
+
+    /**
+     * 根据房间描述选择对应的房间图标。
+     * @param room 当前房间
+     * @return 房间图标，图标不可用时返回 null
+     */
+    private ImageIcon getRoomIcon(Room room)
+    {
+        String description = room.getShortDescription();
+        String key;
+        if(description.contains("outside")) {
+            key = "outside";
+        }
+        else if(description.contains("theater")) {
+            key = "theater";
+        }
+        else if(description.contains("pub")) {
+            key = "pub";
+        }
+        else if(description.contains("admin office")) {
+            key = "office";
+        }
+        else if(description.contains("swirling mist")) {
+            key = "portal";
+        }
+        else {
+            key = "lab";
+        }
+        return roomIcons.get(key);
+    }
+
+    /**
+     * 读取六个房间的图标素材。
+     * @return 按房间标记索引的图标表
+     */
+    private Map<String, ImageIcon> loadRoomIcons()
+    {
+        Map<String, ImageIcon> icons = new HashMap<>();
+        icons.put("outside", loadScaledImage("docs/assets/room-outside.png", 72, 72));
+        icons.put("theater", loadScaledImage("docs/assets/room-theater.png", 72, 72));
+        icons.put("pub", loadScaledImage("docs/assets/room-pub.png", 72, 72));
+        icons.put("lab", loadScaledImage("docs/assets/room-lab.png", 72, 72));
+        icons.put("office", loadScaledImage("docs/assets/room-office.png", 72, 72));
+        icons.put("portal", loadScaledImage("docs/assets/room-portal.png", 72, 72));
+        return icons;
+    }
+
+    /**
+     * 读取四件物品的图标素材。
+     * @return 按物品名索引的图标表
+     */
+    private Map<String, ImageIcon> loadItemIcons()
+    {
+        Map<String, ImageIcon> icons = new HashMap<>();
+        icons.put("map", loadScaledImage("docs/assets/item-map.png", 22, 22));
+        icons.put("key", loadScaledImage("docs/assets/item-key.png", 22, 22));
+        icons.put("server", loadScaledImage("docs/assets/item-server.png", 22, 22));
+        icons.put("cookie", loadScaledImage("docs/assets/item-cookie.png", 22, 22));
+        return icons;
+    }
+
+    /**
+     * 读取本地图片并等比缩放到指定范围内。
+     * @param path 图片文件路径
+     * @param maxWidth 最大显示宽度
+     * @param maxHeight 最大显示高度
+     * @return 缩放后的图片，文件不可用时返回 null
+     */
+    private ImageIcon loadScaledImage(String path, int maxWidth, int maxHeight)
+    {
+        File file = new File(path);
+        if(!file.isFile()) {
+            return null;
+        }
+
+        ImageIcon original = new ImageIcon(file.getAbsolutePath());
+        int width = original.getIconWidth();
+        int height = original.getIconHeight();
+        if(width <= 0 || height <= 0) {
+            return null;
+        }
+
+        double scale = Math.min((double) maxWidth / width, (double) maxHeight / height);
+        int scaledWidth = Math.max(1, (int) Math.round(width * scale));
+        int scaledHeight = Math.max(1, (int) Math.round(height * scale));
+        Image scaled = original.getImage()
+                .getScaledInstance(scaledWidth, scaledHeight, Image.SCALE_SMOOTH);
+        return new ImageIcon(scaled);
     }
 
     /**
@@ -595,7 +704,9 @@ public class GameFrame extends JFrame
      */
     private JLabel createItemLabel(Item item)
     {
-        JLabel label = new JLabel(item.getLongDescription());
+        ImageIcon icon = itemIcons.get(item.getName());
+        JLabel label = new JLabel(item.getLongDescription(), icon, JLabel.LEFT);
+        label.setIconTextGap(8);
         label.setForeground(TEXT_PRIMARY);
         label.setToolTipText(item.getLongDescription());
         return label;
