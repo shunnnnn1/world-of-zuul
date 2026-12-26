@@ -26,6 +26,7 @@ world-of-zuul/
 │   ├── linters/sun_checks.xml        自定义 Checkstyle 规则
 │   └── workflows/linter.yml          GitHub Actions 代码检查工作流
 ├── docs/
+│   ├── assets/                       房间与物品图标及来源说明
 │   └── room-map.svg                  房间方位图
 ├── .gitignore                        忽略 out/ 与 .idea/
 ├── pom.xml                           Maven 构建与 JUnit 5 配置
@@ -47,7 +48,7 @@ world-of-zuul/
 │   └── ui/
 │       ├── GuiMain.java              Swing 图形入口
 │       ├── GameFrame.java            图形游戏主窗口
-│       └── SwingGameOutput.java      Swing 输出实现
+│       └── SwingGameOutput.java      Swing 弹窗输出实现
 └── test/cn/edu/whut/sept/zuul/
     ├── CommandTest.java
     ├── CommandWordsTest.java
@@ -111,15 +112,20 @@ classDiagram
         +println(String)
     }
     class SwingGameOutput {
-        -JTextArea outputArea
-        +SwingGameOutput(JTextArea)
+        -Component parent
+        -StringBuilder messageBuffer
+        +SwingGameOutput(Component)
         +println(String)
+        +showAndClear(String)
     }
     class GameFrame {
         -Game game
-        -JTextArea outputArea
+        -SwingGameOutput output
         -JLabel roomHintLabel
         -JTextArea roomDescriptionArea
+        -JLabel roomIconLabel
+        -Map~String,ImageIcon~ roomIcons
+        -Map~String,ImageIcon~ itemIcons
         -JPanel exitsPanel
         -JPanel roomItemsPanel
         -JPanel inventoryPanel
@@ -131,8 +137,12 @@ classDiagram
         -createBodyPanel() JPanel
         -createRoomCard() JPanel
         -createPlayerCard() JPanel
-        -createOutputPanel() JPanel
-        -createOutputArea() JTextArea
+        -createActionBar() JPanel
+        -createRoomIconLabel() JLabel
+        -getRoomIcon(Room) ImageIcon
+        -loadRoomIcons() Map
+        -loadItemIcons() Map
+        -loadScaledImage(String, int, int) ImageIcon
         -createDisplayArea(int, int) JTextArea
         -createVerticalPanel() JPanel
         -refreshExitButtons(Room)
@@ -266,7 +276,7 @@ classDiagram
     Room --> Item : 房间内存放
 ```
 
-绘图工具是 mermaid，类框属于简化样式，属性与方法之间的分隔线没有画出来，跟标准 UML 类框在排版上有差别，语义是一致的；图中 `Main` 与 `GuiMain` 分别保留控制台和 Swing 两个入口，`GameFrame` 只通过 `Game` 的公开查询方法读取房间与玩家状态并把出口按钮、物品按钮和快捷按钮产生的命令交给 `handleCommandLine()`，游戏文本统一经 `GameOutput` 输出，`ConsoleOutput` 和 `SwingGameOutput` 分别适配标准输出与 Swing 文本区。
+绘图工具是 mermaid，类框属于简化样式，属性与方法之间的分隔线没有画出来，跟标准 UML 类框在排版上有差别，语义是一致的；图中 `Main` 与 `GuiMain` 分别保留控制台和 Swing 两个入口，`GameFrame` 只通过 `Game` 的公开查询方法读取房间与玩家状态并把出口按钮、物品按钮和快捷按钮产生的命令交给 `handleCommandLine()`，游戏文本统一经 `GameOutput` 输出，`ConsoleOutput` 和 `SwingGameOutput` 分别适配标准输出与 Swing 弹窗。
 
 ### 2.3 类的职责与协作
 
@@ -274,11 +284,11 @@ classDiagram
 |---|---|---|---|
 | `Main` | 控制台程序入口，创建 `Game` 并启动控制台循环 | 无 | `Game` |
 | `GuiMain` | 图形程序入口，在事件分派线程中创建并显示窗口 | 无 | `GameFrame` |
-| `GameFrame` | 展示房间、出口、物品、背包与负重，通过按钮提交全部操作并刷新界面 | `game`、`outputArea`、房间与玩家状态显示组件 | `Game`、`SwingGameOutput`、`Room`、`Player`、`Item` |
+| `GameFrame` | 展示房间图标与描述、出口、物品、背包与负重，通过按钮提交命令、刷新界面并以弹窗显示结果 | `game`、`output`、房间与玩家状态显示组件、`roomIcons`、`itemIcons` | `Game`、`SwingGameOutput`、`Room`、`Player`、`Item`、`ImageIcon` |
 | `Game` | 构建地图与物品、运行主循环、处理命令、向界面提供只读查询入口 | `output`、`parser`、`player`、`rooms`、`random`、`handlers` | `Parser`、`Player`、`CommandHandler`、`GameOutput`、`Room` |
 | `GameOutput` | 定义游戏文本输出契约 | 无 | 无 |
 | `ConsoleOutput` | 把游戏文本写到当前标准输出 | 无 | `System.out` |
-| `SwingGameOutput` | 把游戏文本追加到 Swing 文本区并滚动到底部 | `outputArea` | `JTextArea`、`SwingUtilities` |
+| `SwingGameOutput` | 缓冲游戏文本并在需要时通过 Swing 弹窗显示 | `parent`、`messageBuffer` | `Component`、`StringBuilder`、`JOptionPane` |
 | `CommandHandler` | 命令处理的统一契约，每条命令一个实现 | 无 | `Command` |
 | `Parser` | 读取控制台输入或解析传入的一行文本，切分词语并构造 `Command` | `commands`、`reader` | `CommandWords`、`Command`、`GameOutput` |
 | `CommandWords` | 保存合法命令词，检验用户输入是否为命令 | `validCommands` | 无 |
@@ -286,10 +296,6 @@ classDiagram
 | `Player` | 保存玩家姓名、所在房间、随身物品、负重上限与走过的房间历史 | `name`、`currentRoom`、`items`、`maxWeight`、`history` | `Room`、`Item` |
 | `Room` | 保存房间描述、出口表、房内物品与传输标记 | `description`、`exits`、`items`、`transfer` | `Room`（自关联）、`Item` |
 | `Item` | 保存物品名、描述与重量 | `name`、`description`、`weight` | 无 |
-
-从这张表能看出来，工程保留了控制台与图形两条入口，`Main` 把 `Game` 创建出来并直接启动控制台循环，`GuiMain` 创建 `GameFrame` 并让出口按钮、物品按钮和快捷按钮产生的命令经 `handleCommandLine()` 进入同一个 `Game`，`Game` 持有 `Parser`、`Player`、输出接口和命令分派表，`Parser` 到 `CommandWords` 那里核对命令词合不合法，`Command` 只作为数据在 `Parser` 与 `Game` 之间传递，`Player` 记住玩家在哪、带了什么，`Room` 存放出口与物品，界面只读取公开查询结果，不直接接触游戏内部字段。
-
-改造之后有三处结构变化值得说明。一是玩家的位置从 `Game` 移到了 `Player`，`Game` 不再保管玩家位置、背包等玩家状态，只保留流程控制所需的房间列表、随机源与命令分派表；二是命令分派从一串 `if` 换成了 `handlers` 这张表，加命令只需注册一次，`processCommand()` 不需要改动；三是游戏输出从直接访问 `System.out` 改成注入 `GameOutput`，控制台与 Swing 共用同一套游戏逻辑。
 
 ### 2.4 命令执行链路
 
@@ -334,7 +340,7 @@ classDiagram
 
 ## 三、设计改进与功能扩充
 
-每一项改进都按问题、方案、实现、验证这四段来记，前六项各有独立分支和合并记录，图形界面在 `feature/gui` 分支上完成，当前仍处于开发状态。
+每一项改进都按问题、方案、实现、验证这四段来记，七项改动分别对应独立分支和合并记录，图形界面在 `feature/gui` 分支上完成，合并请求为 PR #7。
 
 ### 3.1 重构：命令分派改为可扩展结构
 
@@ -369,18 +375,22 @@ classDiagram
 - 问题：地图只有房间与出口，走法完全可预测，没有任何意外，探索的动力不足。
 - 方案：给 `Room` 加一个布尔标记表示这间房有没有传输功能，不新开子类。传输房间除了“进去就被送走”之外和普通房间没有区别，为它单开一个类要牵动构造、类图和调用方，收益不成比例。目的地从除传输房间与刚离开的房间之外的所有房间里随机挑：排除传输房间是避免传完仍站在原地，排除刚离开的房间是避免传回原地、看起来像什么都没发生。同一批改动里把魔法饼干从固定两处改成每局随机放一间。
 - 实现：`Room` 增加 `transfer` 字段与重载构造函数 `Room(String, boolean)`，新增 `isTransfer()`；`createRooms()` 多建一个 `portal` 房间，挂在 `outside` 的 north 出口上，六个房间同时收进 `List<Room> rooms`；`goRoom()` 判断 `nextRoom.isTransfer()`，是就走 `teleport()`，打印提示语后随机挑目的地。`teleport()` 沿用 `goRoom()` 已经压入的那条历史，所以传送之后 `back` 回到的是进传输房间之前的房间，不是 `portal` 本身。
-- 验证：手工跑 `go north` 三次，三次落在不同房间，输出都以 `A strange force sweeps you away...` 开头，从未停在 `portal`，`back` 能回到 `outside`。单元测试补三个用例：传输标记存取、进入即传送且不停留、传送后 `back` 回原处，全部通过。随机性没有写成断言，目的地本来就随机，断言具体房间等于给测试埋雷，分布靠多次手工运行确认。
+- 验证：`go north` 三次，三次落在不同房间，输出都以 `A strange force sweeps you away...` 开头，从未停在 `portal`，`back` 能回到 `outside`。单元测试补三个用例：传输标记存取、进入即传送且不停留、传送后 `back` 回原处，全部通过。随机性没有写成断言，目的地本来就随机，断言具体房间等于给测试埋雷，分布靠多次手工运行确认。
 
 ### 3.6 扩充：图形界面
 
 - 问题：对应 2.6 中的 D2，原游戏只有基于 `System.in` 和 `System.out` 的控制台循环，`Parser.getCommand()` 会阻塞等待输入，`Game` 与 `CommandWords` 又直接向控制台写文本，玩家看不到独立的房间、出口、物品、背包和负重区域，单独加一个窗口也接不进现有的输入输出，所以界面改造前需要先把输入解析和文本输出从控制台里拆出来。
-- 方案：图形界面继续使用 JDK 自带的 Swing 与 AWT，不引入 JavaFX、FlatLaf 等额外依赖，`pom.xml` 和控制台入口 `Main` 都保持原样；`Parser` 保留原有的阻塞读取方法并新增 `parseLine(String)`，`CommandWords` 的命令列表也通过 `GameOutput` 输出，`Game` 改为依赖 `GameOutput` 接口并增加接收输出实现的构造器、`handleCommandLine(String)`、公开欢迎信息入口以及当前房间和玩家的只读查询入口，
-  Swing 窗口在事件分派线程中同步执行命令，每次命令后用房间和玩家的公开查询结果重新生成房间描述、出口按钮、房间物品、背包和负重，界面外观统一使用 Nimbus 与中文可读的 14 号字体并保留系统外观和 `SansSerif` 回退，浅蓝灰窗口背景、白色卡片、蓝色重点按钮、深灰正文和浅灰次要文字共同组成固定配色，
-  顶部标题栏显示游戏名与当前房间，主体用左右两张卡片展示房间和玩家状态，下方用较宽的游戏记录卡片承载输出区，游戏记录卡片顶部的操作栏提供四个快捷按钮和退出按钮，全部操作通过按钮完成。
-- 实现：新增 `GameOutput` 接口和直接访问当前 `System.out` 的 `ConsoleOutput`，无参 `Game` 构造器委托给 `ConsoleOutput`，控制台文本输出保持原样；新增 `SwingGameOutput` 实现，通过 `SwingUtilities.invokeLater` 把文本追加到只读自动换行的 13 号等宽输出区并把光标移到末尾；`Parser.getCommand()` 继续输出提示符并读取标准输入，切词、校验和构造命令全部放入 `parseLine()`；`Game` 增加 `handleCommandLine()`、`getCurrentRoom()` 与 `getPlayer()`，`Room` 增加返回副本的 `getExitDirections()`；
-  `GuiMain` 在创建窗口前设置 Nimbus 外观并遍历界面默认值统一字体，优先选择 Microsoft YaHei，当前环境没有该字体时回退到 `SansSerif`；`GameFrame` 用浅蓝灰背景、白色带标题卡片和统一留白重新组织布局，出口按钮固定按北、东、南、西排列并显示“北 north”“东 east”“南 south”“西 west”这类中文加方向文字，未知方向保持原文，房间物品区为每件物品生成物品说明和“拿取”按钮，背包区为每件物品生成物品说明和“放下”按钮，持有 cookie 时额外生成“吃掉”按钮，空列表显示“无”，背包底部固定提供“全部放下”按钮，游戏记录卡片顶部增加“帮助 help”“环顾 look”“物品 items”“返回 back”快捷按钮，退出按钮放在同一条操作栏右侧；
-  物品名通过现有 `Room.getItems()` 与 `Player.getItems()` 读取后存入 `final` 局部变量并传入匿名 `ActionListener`，所有出口按钮、物品按钮、快捷按钮和退出按钮都统一调用 `submitCommand()` 进入现有命令流程，执行后刷新房间描述、出口按钮、房间物品、背包和负重，点击退出按钮时关闭窗口，窗口关闭按钮使用 `EXIT_ON_CLOSE`，本阶段没有加入图片、音频、动画、存档或网络功能。
-- 验证：`mvn test` 共运行八个测试类四十九个用例，全部通过；窗口类没有写自动化测试，实际启动 `GuiMain` 后进程保持运行且标准错误为空，再用 Swing 组件树确认窗口中没有 `JTextField` 与发送按钮，并通过按钮驱动动态出口、房间拿取、背包放下、全部放下、cookie 吃掉、四个快捷操作和退出，检查了 Nimbus 外观、14 号界面字体与 `SansSerif` 回退、13 号输出字体、浅蓝灰与白色面板配色、北东南西出口顺序、全部快捷按钮、自动滚动、`760 × 620` 最小窗口尺寸下的卡片和输出区尺寸、退出按钮与窗口关闭，所有操作后的房间描述、出口按钮、房间物品、背包和负重均同步；本轮没有截图查看界面观感，颜色对比度、中文字体实际渲染、卡片间距与按钮在窄窗口下的排布和文字完整性需要人工目视确认。
+- 方案：图形界面继续使用 JDK 自带的 Swing 与 AWT，不引入 JavaFX、FlatLaf 等额外依赖，`pom.xml` 和控制台入口 `Main` 都保持原样；`Parser` 保留原有的阻塞读取方法并新增 `parseLine(String)`，`CommandWords` 的命令列表也通过 `GameOutput` 输出，`Game` 改为依赖 `GameOutput` 接口并增加接收输出实现的构造器、`handleCommandLine(String)` 以及当前房间和玩家的只读查询入口，
+  Swing 窗口在事件分派线程中同步执行命令，每次命令后通过房间和玩家的公开查询结果重新生成房间描述、出口按钮、房间物品、背包和负重，界面外观统一使用 Nimbus 与中文可读的 14 号字体并保留系统外观和 `SansSerif` 回退，浅蓝灰窗口背景、白色卡片、蓝色重点按钮、深灰正文和浅灰次要文字共同组成固定配色，
+  顶部标题栏显示游戏名与当前房间，中部用左右两张卡片分别展示当前房间和玩家背包与负重，卡片下方是一条操作栏，左侧放置四个快捷按钮、右侧放置退出按钮，全部操作通过按钮完成，命令产生的文字由 `SwingGameOutput` 缓冲后在操作完成后通过提示弹窗显示，启动时直接展示初始房间状态而不输出欢迎长文本。
+- 实现：新增 `GameOutput` 接口和直接访问当前 `System.out` 的 `ConsoleOutput`，无参 `Game` 构造器委托给 `ConsoleOutput`，控制台文本输出保持原样；新增 `SwingGameOutput` 实现，构造时接收 `GameFrame` 作为父组件，`println(String)` 只把一行文本追加到 `StringBuilder` 缓冲，`showAndClear(String)` 在缓冲区非空时取出文本并清空缓冲区，再通过 `JOptionPane.showMessageDialog(parent, text, "提示", JOptionPane.INFORMATION_MESSAGE)` 弹出提示，缓冲区为空时直接返回、不打开空弹窗；
+  `Parser.getCommand()` 继续输出提示符并读取标准输入，切词、校验和构造命令全部放入 `parseLine()`；`Game` 增加 `handleCommandLine()`、`getCurrentRoom()` 与 `getPlayer()`，`Room` 增加返回副本的 `getExitDirections()`；
+  `GuiMain` 在创建窗口前设置 Nimbus 外观并遍历界面默认值统一字体，优先选择 Microsoft YaHei，当前环境没有该字体时回退到 `SansSerif`；`GameFrame` 构造时先创建 `SwingGameOutput` 并传给 `Game`，启动时不输出欢迎长文本，窗口用浅蓝灰背景、白色带标题卡片和统一留白组织布局，
+  房间卡片左侧放 84×84 的图标框、右侧显示房间描述，图标按房间描述对应 `docs/assets/room-*.png` 六张图，房间与背包的物品行在名称前显示 22 像素图标（map、key、server、cookie 各一张），这些 PNG 是 Twemoji 的扁平图标（CC-BY 4.0），由 `loadRoomIcons()` 与 `loadItemIcons()` 一次读入并缩放到显示尺寸，来源与版权说明记录在 `docs/assets/README.md`，文件缺失时图标为空、界面照常运行；
+  出口按钮固定按北、东、南、西排列并显示“北 north”“东 east”“南 south”“西 west”这类中文加方向文字，未知方向保持原文，房间物品区为每件物品生成物品说明和“拿取”按钮，背包区为每件物品生成物品说明和“放下”按钮，持有 cookie 时额外生成“吃掉”按钮，空列表显示“无”，背包底部固定提供“全部放下”按钮，卡片下方的操作栏放置“帮助 help”“环顾 look”“物品 items”“返回 back”四个快捷按钮和右侧“退出”按钮；
+  物品名通过现有 `Room.getItems()` 与 `Player.getItems()` 读取后存入 `final` 局部变量并传入匿名 `ActionListener`，所有出口按钮、物品按钮、快捷按钮和退出按钮都统一调用 `submitCommand()`，`submitCommand()` 先调用 `game.handleCommandLine(line)`，返回退出时直接关闭窗口，否则先刷新房间描述、房间图标、出口按钮、房间物品、背包和负重，再调用 `output.showAndClear("提示")` 弹窗显示本轮文字，成功、超重、空背包、无法回退和命令错误等提示都通过同一流程呈现，窗口关闭按钮使用 `EXIT_ON_CLOSE`，本阶段仍没有加入音频、动画、存档或网络功能。
+- 验证：`mvn test` 共运行八个测试类四十九个用例，全部通过；用 `.github/linters/sun_checks.xml` 对 `src` 与 `test` 下全部 Java 文件运行 Checkstyle 为 0 违规；实际编译并启动 `GuiMain` 后进程保持运行且标准错误为空，通过 Swing 组件树确认窗口中没有 `JTextField`、发送按钮和 `JScrollPane`，只剩一个显示房间描述的 `JTextArea`，启动时也没有欢迎长文本和初始弹窗；
+  通过真实按钮驱动验证了拿取地图、放下全部物品、空背包再次全部放下、物品与房间查看、帮助、起点返回提示、向东移动与返回、进入机房后拿取服务器触发的超重提示以及退出按钮关闭窗口，弹窗标题均为“提示”，空缓冲区和退出操作不打开空弹窗，并确认 `760 × 540` 最小尺寸下两张卡片宽度足够且四个出口按钮保持同一行、操作栏位于卡片下方；`docs/assets` 下十张图标按相对路径读入并缩放到显示尺寸，所有按钮操作后的房间描述、出口按钮、房间物品、背包和负重均同步。
 
 ## 四、单元测试
 
@@ -389,10 +399,6 @@ classDiagram
 - 构建工具：Maven 3.9.16，配置文件 `pom.xml` 放在仓库根目录，编译目标 Java 17（本机 JDK 21）。
 - 测试框架：JUnit 5，依赖 `junit-jupiter` 5.9.2。
 - 测试源码目录：`test/cn/edu/whut/sept/zuul/`。
-
-目录不是 Maven 默认布局，`pom.xml` 里显式写了 `sourceDirectory` 为 `src`、`testSourceDirectory` 为 `test`，因为样例工程的源码就在 `src/` 下，挪到 `src/main/java` 会打乱老师给的结构。测试目录也不能放 `src/test/java`，那样会被当成主源码一起编译。
-
-`Game.processCommand()` 从 `private` 降为包级可见，测试类与它同包，可直接构造 `Command` 调用并断言返回值，不必经由 `play()` 喂标准输入。
 
 ### 4.2 用例清单
 
@@ -540,15 +546,17 @@ super-linter 在 Java 上按 `JAVA_FILE_NAME` 指定的文件名到 `.github/lin
 | `feature/back` | back 命令扩充 | 已合并（PR #5） |
 | `feature/test` | 单元测试与构建配置 | 已合并（PR #4） |
 | `feature/teleport` | 传输房间与随机放置魔法饼干 | 已合并（PR #6） |
-| `feature/gui` | 输入输出解耦与 Swing 图形界面 | 开发中 |
+| `feature/gui` | 输入输出解耦与 Swing 图形界面 | 已合并（PR #7） |
 
-前六个阶段的分支在本地都已删除并合并进 `master`，`feature/gui` 仍在开发中，对应源码保留在当前分支。
+各阶段的分支在本地都已删除并合并进 `master`，`feature/gui` 在 PR #7 合并后也从远端删除了。
 
 ### 6.2 提交规范
 
 提交信息按类型加简述的格式来写，类型从 `feat`、`fix`、`refactor`、`docs`、`test`、`chore` 里挑一个。
 
-前六个阶段按任务顺序切成六段，每段都在独立分支上完成，推送后由 super-linter 检查，通过之后再在 GitHub 上提合并请求，合并方式选 Create a merge commit，这样 `master` 上能留下每次合并的节点，六个合并提交依次是 `efd72e7`、`a0c2aa6`、`f1081fe`、`50babda`、`744e2b6`、`09ddfb3`，图形界面阶段的改动继续保存在 `feature/gui` 分支中。
+### 6.3 过程记录
+
+前七个阶段按任务顺序切成七段，每段都在独立分支上完成，推送后由 super-linter 检查，通过之后再在 GitHub 上提合并请求，合并方式选 Create a merge commit，这样 `master` 上能留下每次合并的节点，七个合并提交依次是 `efd72e7`、`a0c2aa6`、`f1081fe`、`50babda`、`744e2b6`、`09ddfb3`、`57aa409`。
 
 | 日期 | 阶段 | 分支与 PR | 主要改动 | 检查结果 |
 |---|---|---|---|---|
@@ -558,6 +566,7 @@ super-linter 在 Java 上按 `JAVA_FILE_NAME` 指定的文件名到 `.github/lin
 | 12-15 | 构建与单元测试 | `feature/test`，PR #4 | `pom.xml`、JUnit 5 依赖、六个测试类共 28 个用例，`processCommand()` 降为包级可见，报告第四章 | 通过 |
 | 12-17 | back 命令 | `feature/back`，PR #5 | `Player` 历史栈与 `back` 命令，补 5 个用例，报告 3.4 | 通过 |
 | 12-18 至 12-19 | 传输房间 | `feature/teleport`，PR #6 | `Room` 传输标记、`portal` 房间与 `teleport()`、魔法饼干随机放置，补 3 个用例，报告 3.5 | 通过 |
+| 12-23 至 12-25 | 图形界面 | `feature/gui`，PR #7 | 输出接口解耦、Swing 窗口与房间背包按钮面板、纯按钮交互，测试补至 49 个，报告 3.6 | 本地 checkstyle 报过 1 条未使用导入，删除后通过 |
 
 中间有几次失败和返工值得记下来。仓库刚 fork 出来时 Actions 处于关闭状态，要到 Actions 页面手动启用，工作流才会在每次推送后运行。重构分支第一次推送（`8ca7701`）触发了 35 条 checkstyle 错误，其中只有两条是缺 `@param`，另外 33 条全是 Sun 规则集和模板排版打架，处理办法写在 5.3 与 5.4；紧接着那一笔报告提交又被 markdownlint 拦下，四条错误里有两条是裸链接、一条是代码块没标语言、一条是行内代码里多写了空格，改完（`d3f86d4`）才放行。
 
@@ -575,7 +584,7 @@ super-linter 在 Java 上按 `JAVA_FILE_NAME` 指定的文件名到 `.github/lin
 
 测试也有覆盖不到的地方，传送目的地是随机挑的，硬断言落在哪个房间等于给用例埋雷，能断的只有没停在原地、没停在 `portal`、`back` 还能回到进传送门之前那间房这三件事，分布匀不匀只能靠手工多跑几回凭感觉；`GameTest` 那边靠截获标准输出再对文案做包含判断，写起来省事，代价是提示语一改用例就得跟着动，图形界面阶段虽然已经把输出抽到 `GameOutput`，这些旧用例仍保留了原来的输出断言，界面类本身也没有写 Swing 自动化测试，只能通过实际窗口操作验证房间面板、动态出口按钮与刷新结果。
 
-Git 上花的功夫比预想的多，前六个阶段是六个分支六次合并，每段改动都能单独翻出来看、单独退回去，图形界面阶段继续放在 `feature/gui` 分支中整理；中途拆提交那回，用 `git reset --soft` 退回去后忘了清暂存区，新提交里混进了报告文件，只能退回上一笔合并提交，用 `--force-with-lease` 重推、重新提合并请求。
+Git 上花的功夫比预想的多，七个阶段各自在分支上推进、分别合并，每段改动都能单独翻出来看、单独退回去；中途拆提交那回，用 `git reset --soft` 退回去后忘了清暂存区，新提交里混进了报告文件，只能退回上一笔合并提交，用 `--force-with-lease` 重推、重新提合并请求。
 
 ## 附录 A 编译与运行
 
